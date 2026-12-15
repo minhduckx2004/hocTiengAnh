@@ -1,0 +1,54 @@
+import { createServerClient } from "@supabase/ssr"
+import { NextResponse, type NextRequest } from "next/server"
+
+const PUBLIC_PATHS = ["/login", "/auth"]
+
+/** Làm mới session Supabase và chặn người chưa đăng nhập (kiểm tra lạc quan). */
+export async function updateSession(request: NextRequest) {
+  let response = NextResponse.next({ request })
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll()
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          response = NextResponse.next({ request })
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options)
+          )
+        },
+      },
+    }
+  )
+
+  // Không chèn code giữa createServerClient và getClaims(): dễ gây lỗi đăng xuất ngẫu nhiên.
+  const { data } = await supabase.auth.getClaims()
+  const isLoggedIn = Boolean(data?.claims)
+  const path = request.nextUrl.pathname
+  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`))
+
+  if (!isLoggedIn && !isPublic && !path.startsWith("/api")) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/login"
+    url.search = ""
+    const redirect = NextResponse.redirect(url)
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+    return redirect
+  }
+
+  if (isLoggedIn && path === "/login") {
+    const url = request.nextUrl.clone()
+    url.pathname = "/"
+    url.search = ""
+    const redirect = NextResponse.redirect(url)
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c))
+    return redirect
+  }
+
+  return response
+}
