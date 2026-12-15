@@ -6,6 +6,8 @@ import { useState } from "react"
 import { speak, type Accent } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
+const ACCENT_NAMES: Record<Accent, string> = { uk: "Anh-Anh", us: "Anh-Mỹ", zh: "tiếng Trung" }
+
 export function SpeakButton({
   text,
   accent = "uk",
@@ -40,10 +42,10 @@ export function SpeakButton({
         size === "lg" && "h-10 px-3.5 text-sm",
         className
       )}
-      aria-label={`Phát âm ${accent === "uk" ? "Anh-Anh" : "Anh-Mỹ"}: ${text}`}
+      aria-label={`Phát âm ${ACCENT_NAMES[accent]}: ${text}`}
     >
       <Volume2 className={cn("size-4 transition-transform", playing && "animate-pulse scale-110")} />
-      {label ?? accent.toUpperCase()}
+      {label ?? (accent === "zh" ? "" : accent.toUpperCase())}
     </button>
   )
 }

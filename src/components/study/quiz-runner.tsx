@@ -25,10 +25,13 @@ import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { PosBadge } from "@/components/word/pos-badge"
+import { Pronunciation } from "@/components/word/pronunciation"
 import { SpeakButton } from "@/components/word/speak-button"
 import { recordQuizResults, refreshAfterStudy } from "@/lib/actions/study"
+import { termFont } from "@/lib/lang"
 import { buildQuiz, checkMeaning, checkSpelling, hintFor, type Question, type QuizConfigMode, type QuizWord } from "@/lib/quiz"
-import { speak } from "@/lib/speech"
+import { accentOf, speak } from "@/lib/speech"
+import type { Lang } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Answer = { question: Question; correct: boolean; given: string }
@@ -39,9 +42,11 @@ const MODES: { value: QuizConfigMode; title: string; desc: string; icon: typeof 
   { value: "cloze", title: "Điền chỗ trống", desc: "Chọn từ đúng trong 4 đáp án", icon: ListChecks },
   { value: "mixed", title: "Trộn cả 3", desc: "Xen kẽ các dạng cho đỡ chán", icon: Shuffle },
 ]
+const MODES_ZH: typeof MODES = [{ ...MODES[0], desc: "Cho nghĩa, viết chữ Hán hoặc pinyin" }, ...MODES.slice(1)]
 const COUNTS = [10, 20, 30]
 
-export function QuizRunner({ words }: { words: QuizWord[] }) {
+export function QuizRunner({ words, lang = "en" }: { words: QuizWord[]; lang?: Lang }) {
+  const modes = lang === "zh" ? MODES_ZH : MODES
   const [mode, setMode] = useState<QuizConfigMode>("mixed")
   const [count, setCount] = useState(10)
   const [questions, setQuestions] = useState<Question[] | null>(null)
@@ -68,7 +73,7 @@ export function QuizRunner({ words }: { words: QuizWord[] }) {
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-3xl space-y-6">
         <div className="grid gap-3 sm:grid-cols-2">
-          {MODES.map(({ value, title, desc, icon: Icon }) => {
+          {modes.map(({ value, title, desc, icon: Icon }) => {
             const disabled = value === "cloze" && words.length < 4
             return (
               <button
@@ -192,22 +197,24 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
   const [showHint, setShowHint] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { word } = question
+  const zh = word.language === "zh"
+  const accent = accentOf(word.language)
 
   useEffect(() => {
     inputRef.current?.focus()
-    if (question.mode === "word-to-meaning") speak(word.term, "uk", word.audio_uk)
-  }, [question, word])
+    if (question.mode === "word-to-meaning") speak(word.term, accent, word.audio_uk)
+  }, [question, word, accent])
 
   const submit = useCallback(() => {
     if (verdict) return
     if (question.mode === "meaning-to-word") {
-      const v = checkSpelling(value, word.term)
+      const v = checkSpelling(value, word)
       setVerdict({ state: v, given: value })
-      speak(word.term, "uk", word.audio_uk)
+      speak(word.term, accent, word.audio_uk)
     } else if (question.mode === "word-to-meaning") {
       setVerdict({ state: checkMeaning(value, word.meaning_vi) ? "correct" : "self", given: value })
     }
-  }, [question.mode, value, verdict, word])
+  }, [question.mode, value, verdict, word, accent])
 
   const pick = useCallback(
     (option: QuizWord) => {
@@ -256,7 +263,7 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
       <div className="bg-card relative overflow-hidden rounded-[2rem] border p-6 shadow-sm sm:p-10">
         <div className="bg-brand-gradient absolute inset-x-0 top-0 h-1.5 opacity-80" />
         <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-          {question.mode === "meaning-to-word" && "Viết từ tiếng Anh"}
+          {question.mode === "meaning-to-word" && (zh ? "Viết từ tiếng Trung (chữ Hán hoặc pinyin)" : "Viết từ tiếng Anh")}
           {question.mode === "word-to-meaning" && "Từ này nghĩa là gì?"}
           {question.mode === "cloze" && "Chọn từ điền vào chỗ trống"}
         </p>
@@ -266,24 +273,21 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
             <PosBadge pos={word.part_of_speech} />
             <p className="mt-3 text-3xl font-semibold sm:text-4xl">{word.meaning_vi}</p>
             {word.definition_en && <p className="text-muted-foreground mt-2">{word.definition_en}</p>}
-            {showHint && <p className="text-primary mt-4 font-mono text-xl tracking-widest">{hintFor(word.term)}</p>}
+            {showHint && <p className="text-primary mt-4 font-mono text-xl tracking-widest">{hintFor(word)}</p>}
           </div>
         )}
 
         {question.mode === "word-to-meaning" && (
           <div className="mt-4">
             <PosBadge pos={word.part_of_speech} />
-            <p className="font-display mt-3 text-5xl font-semibold tracking-tight">{word.term}</p>
-            <div className="mt-3 flex items-center gap-2">
-              <SpeakButton text={word.term} accent="uk" audioUrl={word.audio_uk} />
-              <span className="ipa text-muted-foreground">{word.ipa_uk}</span>
-            </div>
+            <p className={cn(termFont(word.language), "mt-3 font-semibold", zh ? "text-6xl" : "text-5xl tracking-tight")}>{word.term}</p>
+            <Pronunciation word={word} compact className="mt-3" />
           </div>
         )}
 
         {question.mode === "cloze" && (
           <div className="mt-5">
-            <p className="text-xl leading-relaxed sm:text-2xl">
+            <p className={cn("text-xl leading-relaxed sm:text-2xl", zh && "font-han text-2xl leading-loose sm:text-3xl")}>
               {question.cloze.sentence.split("____").map((part, i, arr) => (
                 <span key={i}>
                   {part}
@@ -318,8 +322,11 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
             ref={inputRef}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={question.mode === "meaning-to-word" ? "Gõ từ tiếng Anh…" : "Gõ nghĩa tiếng Việt…"}
-            className="h-14 rounded-2xl px-5 text-lg"
+            placeholder={
+              question.mode === "meaning-to-word" ? (zh ? "Gõ chữ Hán hoặc pinyin…" : "Gõ từ tiếng Anh…") : "Gõ nghĩa tiếng Việt…"
+            }
+            className={cn("h-14 rounded-2xl px-5 text-lg", zh && question.mode === "meaning-to-word" && "font-han")}
+            lang={zh && question.mode === "meaning-to-word" ? "zh-CN" : undefined}
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"
@@ -356,7 +363,8 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
                 )}
               >
                 <Kbd className="hidden sm:inline-flex">{i + 1}</Kbd>
-                <span className="font-medium">{opt.term}</span>
+                <span className={cn("font-medium", zh && "font-han text-xl")}>{opt.term}</span>
+                {zh && choice && opt.pinyin && <span className="pinyin text-muted-foreground text-sm">{opt.pinyin}</span>}
                 {choice && isAnswer && <Check className="ml-auto size-5 text-emerald-600" />}
                 {choice && isPicked && !isAnswer && <X className="ml-auto size-5 text-rose-600" />}
               </button>
@@ -389,19 +397,32 @@ function QuestionCard({ question, onDone }: { question: Question; onDone: (corre
               <div className="flex-1">
                 <p className="text-lg font-semibold">
                   {verdict.state === "correct" && "Chính xác! 🎯"}
-                  {verdict.state === "close" && "Gần đúng — để ý chính tả nhé ✍️"}
+                  {verdict.state === "close" && (zh ? "Gần đúng — để ý từng chữ nhé ✍️" : "Gần đúng — để ý chính tả nhé ✍️")}
                   {verdict.state === "wrong" && "Chưa đúng rồi"}
                 </p>
                 {question.mode !== "word-to-meaning" && verdict.state !== "correct" && (
                   <p className="mt-1">
-                    Đáp án: <span className="font-display text-xl font-semibold">{word.term}</span>
+                    Đáp án: <span className={cn(termFont(word.language), "text-xl font-semibold")}>{word.term}</span>
+                    {zh && word.pinyin && <span className="pinyin text-muted-foreground ml-2">{word.pinyin}</span>}
                     {verdict.given && question.mode === "meaning-to-word" && (
                       <span className="text-muted-foreground"> (bạn viết: {verdict.given})</span>
                     )}
                   </p>
                 )}
+                {/* Tiếng Trung: gõ pinyin đúng vẫn cho xem lại mặt chữ */}
+                {zh && question.mode === "meaning-to-word" && verdict.state === "correct" && (
+                  <p className="mt-1">
+                    <span className="font-han text-2xl font-semibold">{word.term}</span>
+                    {word.pinyin && <span className="pinyin text-muted-foreground ml-2">{word.pinyin}</span>}
+                  </p>
+                )}
                 {question.mode === "word-to-meaning" && <p className="mt-1">{word.meaning_vi}</p>}
-                {question.mode !== "meaning-to-word" && <p className="text-muted-foreground mt-1 text-sm">{word.term} — {word.meaning_vi}</p>}
+                {question.mode !== "meaning-to-word" && (
+                  <p className="text-muted-foreground mt-1 text-sm">
+                    <span className={cn(zh && "font-han")}>{word.term}</span>
+                    {zh && word.pinyin && <span className="pinyin"> ({word.pinyin})</span>} — {word.meaning_vi}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 {verdict.state !== "correct" && question.mode === "meaning-to-word" && (
@@ -491,8 +512,15 @@ function QuizResults({ answers, onRetryWrong, onNew }: { answers: Answer[]; onRe
           <ul className="divide-y">
             {wrong.map((a, i) => (
               <li key={i} className="flex items-center gap-3 py-3">
-                <SpeakButton text={a.question.word.term} audioUrl={a.question.word.audio_uk} label="" size="sm" className="w-7 justify-center px-0" />
-                <span className="font-display text-lg font-semibold">{a.question.word.term}</span>
+                <SpeakButton
+                  text={a.question.word.term}
+                  accent={accentOf(a.question.word.language)}
+                  audioUrl={a.question.word.audio_uk}
+                  label=""
+                  size="sm"
+                  className="w-7 justify-center px-0"
+                />
+                <span className={cn(termFont(a.question.word.language), "text-lg font-semibold")}>{a.question.word.term}</span>
                 <span className="text-muted-foreground min-w-0 flex-1 truncate">{a.question.word.meaning_vi}</span>
                 {a.given && <span className="hidden text-sm text-rose-600 line-through sm:inline dark:text-rose-300">{a.given}</span>}
               </li>

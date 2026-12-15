@@ -3,6 +3,7 @@ import { Suspense } from "react"
 import { AppHeader } from "@/components/layout/app-header"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { CommandMenu } from "@/components/layout/command-menu"
+import { LangSwitch, LangSwitchFallback } from "@/components/layout/lang-switch"
 import { MobileNav, MobileNavView } from "@/components/layout/mobile-nav"
 import {
   Sidebar,
@@ -14,11 +15,15 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { getFolders, getUser } from "@/lib/data"
+import { getFolders, getLang, getUser } from "@/lib/data"
 
 async function SidebarLoader() {
-  const [user, folders] = await Promise.all([getUser(), getFolders()])
-  return <AppSidebar user={user} folders={folders} />
+  const [user, folders, lang] = await Promise.all([getUser(), getFolders(), getLang()])
+  return <AppSidebar user={user} folders={folders} lang={lang} />
+}
+
+async function LangSwitchLoader() {
+  return <LangSwitch lang={await getLang()} />
 }
 
 function SidebarFallback() {
@@ -49,7 +54,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <SidebarLoader />
       </Suspense>
       <SidebarInset className="bg-app-glow">
-        <AppHeader />
+        <AppHeader
+          langSwitch={
+            <Suspense fallback={<LangSwitchFallback />}>
+              <LangSwitchLoader />
+            </Suspense>
+          }
+        />
         <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pt-6 md:pb-16 lg:px-10">{children}</div>
       </SidebarInset>
       <CommandMenu />

@@ -1,9 +1,13 @@
-export type Example = { en: string; vi: string }
-export type Cloze = { sentence: string; answer: string; vi: string }
-export type FamilyMember = { word: string; pos: string; meaning_vi: string }
-export type Collocation = { phrase: string; meaning_vi: string }
+/** Ngôn ngữ đang học. Mỗi folder và mỗi từ thuộc đúng một ngôn ngữ. */
+export type Lang = "en" | "zh"
 
-export const PARTS_OF_SPEECH = [
+/** Câu ví dụ: tiếng Anh lưu ở `en`, tiếng Trung lưu ở `zh` (+ `pinyin`). Đọc bằng exampleText(). */
+export type Example = { vi: string; en?: string; zh?: string; pinyin?: string }
+export type Cloze = { sentence: string; answer: string; vi: string }
+export type FamilyMember = { word: string; pos: string; meaning_vi: string; pinyin?: string }
+export type Collocation = { phrase: string; meaning_vi: string; pinyin?: string }
+
+export const EN_PARTS_OF_SPEECH = [
   "noun",
   "verb",
   "adjective",
@@ -18,12 +22,37 @@ export const PARTS_OF_SPEECH = [
   "phrase",
   "other",
 ] as const
-export type PartOfSpeech = (typeof PARTS_OF_SPEECH)[number]
+
+export const ZH_PARTS_OF_SPEECH = [
+  "noun",
+  "verb",
+  "adjective",
+  "adverb",
+  "measure word",
+  "pronoun",
+  "numeral",
+  "preposition",
+  "conjunction",
+  "particle",
+  "interjection",
+  "idiom",
+  "phrase",
+  "other",
+] as const
+
+export const PARTS_OF_SPEECH = [...new Set([...EN_PARTS_OF_SPEECH, ...ZH_PARTS_OF_SPEECH])]
+export type PartOfSpeech = (typeof EN_PARTS_OF_SPEECH)[number] | (typeof ZH_PARTS_OF_SPEECH)[number]
+
+export function partsOfSpeech(lang: Lang): readonly string[] {
+  return lang === "zh" ? ZH_PARTS_OF_SPEECH : EN_PARTS_OF_SPEECH
+}
 
 export const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "unknown"] as const
+export const HSK_LEVELS = ["1", "2", "3", "4", "5", "6", "7-9", "unknown"] as const
 
 /** Nội dung "làm giàu" cho một từ — do AI sinh ra, có thể sửa tay. */
 export type WordContent = {
+  language: Lang
   term: string
   meaning_vi: string
   part_of_speech: string
@@ -40,6 +69,12 @@ export type WordContent = {
   antonyms: string[]
   collocations: Collocation[]
   usage_note: string
+  // Chỉ dùng cho tiếng Trung (tiếng Anh để chuỗi rỗng / null)
+  pinyin: string
+  han_viet: string
+  traditional: string
+  measure_word: string
+  hsk: string | null
 }
 
 export type Word = WordContent & {
@@ -66,6 +101,7 @@ export type Folder = {
   id: string
   user_id: string
   parent_id: string | null
+  language: Lang
   name: string
   emoji: string
   color: FolderColor

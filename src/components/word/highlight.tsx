@@ -1,11 +1,14 @@
-import { escapeRegExp } from "@/lib/text"
+import { escapeRegExp, hasHan } from "@/lib/text"
 
-/** Tô đậm từ đang học trong câu ví dụ (bắt cả dạng chia đơn giản: -s, -ed, -ing…). */
+/** Tô đậm từ đang học trong câu ví dụ (tiếng Anh bắt cả dạng chia đơn giản: -s, -ed, -ing…). */
 export function Highlight({ text, term }: { text: string; term: string }) {
   const base = term.trim()
   if (!base) return <>{text}</>
   const stem = base.length > 4 && base.endsWith("e") ? base.slice(0, -1) : base
-  const pattern = new RegExp(`(\\b${escapeRegExp(stem)}[a-z]{0,4}\\b)`, "gi")
+  // Chữ Hán không có khoảng trắng giữa các từ → so khớp nguyên chuỗi
+  const pattern = hasHan(base)
+    ? new RegExp(`(${escapeRegExp(base)})`, "g")
+    : new RegExp(`(\\b${escapeRegExp(stem)}[a-z]{0,4}\\b)`, "gi")
   const parts = text.split(pattern)
   return (
     <>

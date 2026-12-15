@@ -6,16 +6,19 @@ import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
 import { WordActions } from "@/components/word/word-actions"
 import { WordBody, WordHeader } from "@/components/word/word-detail"
+import { LangSync } from "@/components/layout/lang-switch"
 import { getFolders, getWord } from "@/lib/data"
 
 export default async function WordPage({ params }: PageProps<"/words/[id]">) {
   const { id } = await params
-  const [word, folders] = await Promise.all([getWord(id), getFolders()])
+  const word = await getWord(id)
   if (!word) notFound()
+  const folders = await getFolders(word.language)
   const folder = folders.find((f) => f.id === word.folder_id)
 
   return (
     <BlurFade className="mx-auto max-w-3xl space-y-6">
+      <LangSync lang={word.language} />
       <div className="flex items-center justify-between">
         <Button asChild variant="ghost" size="sm">
           <Link href={folder ? `/folders/${folder.id}` : "/library"}>

@@ -17,6 +17,8 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { deleteWords, moveWords } from "@/lib/actions/words"
+import { readingOf, termFont } from "@/lib/lang"
+import { accentOf } from "@/lib/speech"
 import { normalize, stripDiacritics } from "@/lib/text"
 import { SRS_STATE, type Folder, type Word } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -58,7 +60,7 @@ export function WordList({
     const q = stripDiacritics(normalize(query))
     if (!q) return words
     return words.filter((w) =>
-      stripDiacritics(normalize(`${w.term} ${w.meaning_vi} ${w.tags.join(" ")}`)).includes(q)
+      stripDiacritics(normalize(`${w.term} ${w.traditional} ${w.pinyin} ${w.han_viet} ${w.meaning_vi} ${w.tags.join(" ")}`)).includes(q)
     )
   }, [words, query])
 
@@ -195,12 +197,21 @@ export function WordList({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className={cn("size-2 shrink-0 rounded-full", status.className)} title={status.label} />
-                        <h3 className="font-display truncate text-xl font-semibold">{word.term}</h3>
+                        <h3 className={cn(termFont(word.language), "truncate text-xl font-semibold")}>{word.term}</h3>
                       </div>
-                      <p className="ipa text-muted-foreground mt-0.5 truncate text-sm">{word.ipa_uk}</p>
+                      <p className={cn("text-muted-foreground mt-0.5 truncate text-sm", word.language === "zh" ? "pinyin" : "ipa")}>
+                        {readingOf(word)}
+                      </p>
                     </div>
                     <div className="flex items-center opacity-70 transition group-hover:opacity-100">
-                      <SpeakButton text={word.term} audioUrl={word.audio_uk} label="" size="sm" className="w-7 justify-center px-0" />
+                      <SpeakButton
+                        text={word.term}
+                        accent={accentOf(word.language)}
+                        audioUrl={word.audio_uk}
+                        label=""
+                        size="sm"
+                        className="w-7 justify-center px-0"
+                      />
                       {!selecting && <WordActions word={word} folders={folders} />}
                     </div>
                   </div>
@@ -234,9 +245,16 @@ export function WordList({
                   <span className="text-primary">{isSelected ? <CheckSquare className="size-4" /> : <Square className="size-4" />}</span>
                 )}
                 <span className={cn("size-2 shrink-0 rounded-full", status.className)} title={status.label} />
-                <span className="font-display w-44 shrink-0 truncate text-lg font-semibold">{word.term}</span>
+                <span className={cn(termFont(word.language), "w-32 shrink-0 truncate text-lg font-semibold sm:w-44")}>{word.term}</span>
                 <PosBadge pos={word.part_of_speech} short className="hidden h-5 px-2 text-[11px] sm:inline-flex" />
-                <span className="ipa text-muted-foreground hidden w-36 shrink-0 truncate text-sm md:inline">{word.ipa_uk}</span>
+                <span
+                  className={cn(
+                    "text-muted-foreground hidden w-36 shrink-0 truncate text-sm md:inline",
+                    word.language === "zh" ? "pinyin" : "ipa"
+                  )}
+                >
+                  {readingOf(word)}
+                </span>
                 <span className="min-w-0 flex-1 truncate">{word.meaning_vi}</span>
                 {!selecting && <WordActions word={word} folders={folders} />}
               </div>

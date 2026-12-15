@@ -3,7 +3,7 @@ export function normalize(input: string) {
   return input
     .normalize("NFC")
     .toLowerCase()
-    .replace(/[“”"'‘’`´.,!?;:()[\]{}…]/g, " ")
+    .replace(/[“”"'‘’`´.,!?;:()[\]{}…，。！？；：、（）《》「」『』【】～]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
 }
@@ -49,4 +49,21 @@ export function shuffle<T>(items: T[]): T[] {
     ;[arr[i], arr[j]] = [arr[j], arr[i]]
   }
   return arr
+}
+
+const HAN = /\p{Script=Han}/u
+
+/** Có chứa chữ Hán không. */
+export function hasHan(input: string) {
+  return HAN.test(input)
+}
+
+/** Pinyin bỏ thanh điệu, bỏ khoảng trắng: "nǐ hǎo" / "ni3 hao3" / "nihao" → "nihao". */
+export function tonelessPinyin(input: string) {
+  return input
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/ü|v/g, "u")
+    .replace(/[^a-z]/g, "")
 }

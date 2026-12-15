@@ -19,19 +19,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { updateWord } from "@/lib/actions/words"
-import { PARTS_OF_SPEECH, type Folder, type Word } from "@/lib/types"
+import { exampleText } from "@/lib/lang"
+import { HSK_LEVELS, partsOfSpeech, type Folder, type Word } from "@/lib/types"
 import { posInfo } from "@/lib/ui"
 
 const NONE = "__none__"
 
-/** Danh sách cặp "tiếng Anh | tiếng Việt", mỗi dòng một mục. */
-const toLines = (items: { a: string; b: string }[]) => items.map((i) => `${i.a} | ${i.b}`).join("\n")
-const fromLines = (text: string) =>
+/** Danh sách nhiều cột ("tiếng Anh | tiếng Việt" hoặc "中文 | pinyin | tiếng Việt"), mỗi dòng một mục. */
+const toLines = (items: (string | undefined)[][]) => items.map((cols) => cols.map((c) => c ?? "").join(" | ")).join("\n")
+const fromLines = (text: string, columns: number) =>
   text
     .split("\n")
     .map((line) => line.split("|").map((s) => s.trim()))
     .filter(([a]) => a)
-    .map(([a, b = ""]) => ({ a, b }))
+    .map((cols) => {
+      // Thiếu cột giữa (vd. không có pinyin) → cột cuối luôn là nghĩa tiếng Việt
+      if (cols.length < columns) return [cols[0], ...Array(columns - cols.length).fill(""), ...cols.slice(1)]
+      return cols
+    })
 
 export function WordEditDialog({
   word,
@@ -44,6 +49,8 @@ export function WordEditDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const zh = word.language === "zh"
+  const cols = zh ? 3 : 2
   const [pending, startTransition] = useTransition()
   const [form, setForm] = useState({
     term: word.term,
@@ -51,6 +58,11 @@ export function WordEditDialog({
     part_of_speech: word.part_of_speech,
     ipa_uk: word.ipa_uk,
     ipa_us: word.ipa_us,
+    pinyin: word.pinyin,
+    han_viet: word.han_viet,
+    traditional: word.traditional,
+    measure_word: word.measure_word,
+    hsk: word.hsk ?? "unknown",
     definition_en: word.definition_en,
     usage_note: word.usage_note,
     personal_note: word.personal_note,
@@ -58,8 +70,8 @@ export function WordEditDialog({
     tags: word.tags.join(", "),
     synonyms: word.synonyms.join(", "),
     antonyms: word.antonyms.join(", "),
-    examples: toLines(word.examples.map((e) => ({ a: e.en, b: e.vi }))),
-    collocations: toLines(word.collocations.map((c) => ({ a: c.phrase, b: c.meaning_vi }))),
+    examples: toLines(word.examples.map((e) => (zh ? [exampleText(e), e.pinyin, e.vi] : [exampleText(e), e.vi]))),
+    collocations: toLines(word.collocations.map((c) => (zh ? [c.phrase, c.pinyin, c.meaning_vi] : [c.phrase, c.meaning_vi]))),
   })
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean)
@@ -70,8 +82,15 @@ export function WordEditDialog({
         term: form.term,
         meaning_vi: form.meaning_vi,
         part_of_speech: form.part_of_speech,
-        ipa_uk: form.ipa_uk,
-        ipa_us: form.ipa_us,
+        ...(zh
+          ? {
+              pinyin: form.pinyin,
+              han_viet: form.han_viet,
+              traditional: form.traditional,
+              measure_word: form.measure_word,
+              hsk: form.hsk === "unknown" ? null : form.hsk,
+            }
+          : { ipa_uk: form.ipa_uk, ipa_us: form.ipa_us }),
         definition_en: form.definition_en,
         usage_note: form.usage_note,
         personal_note: form.personal_note,
@@ -79,8 +98,12 @@ export function WordEditDialog({
         tags: list(form.tags),
         synonyms: list(form.synonyms),
         antonyms: list(form.antonyms),
-        examples: fromLines(form.examples).map(({ a, b }) => ({ en: a, vi: b })),
-        collocations: fromLines(form.collocations).map(({ a, b }) => ({ phrase: a, meaning_vi: b })),
+        examples: fromLines(form.examples, cols).map(([text, ...rest]) =>
+          zh ? { zh: text, pinyin: rest[0], vi: rest[1] ?? "" } : { en: text, vi: rest[0] ?? "" }
+        ),
+        collocations: fromLines(form.collocations, cols).map(([phrase, ...rest]) =>
+          zh ? { phrase, pinyin: rest[0], meaning_vi: rest[1] ?? "" } : { phrase, meaning_vi: rest[0] ?? "" }
+        ),
       })
       if (!res.ok) return void toast.error(res.error)
       toast.success("Đã lưu thay đổi")
@@ -93,12 +116,16 @@ export function WordEditDialog({
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>Sửa từ “{word.term}”</DialogTitle>
-          <DialogDescription>Danh sách: mỗi dòng một mục, tiếng Anh và tiếng Việt cách nhau bằng dấu |</DialogDescription>
+          <DialogDescription>
+            {zh
+              ? "Danh sách: mỗi dòng một mục, chữ Hán | pinyin | tiếng Việt cách nhau bằng dấu |"
+              : "Danh sách: mỗi dòng một mục, tiếng Anh và tiếng Việt cách nhau bằng dấu |"}
+          </DialogDescription>
         </DialogHeader>
         <ScrollArea className="min-h-0 flex-1 px-6">
           <div className="grid gap-4 pb-2 sm:grid-cols-2">
-            <Field label="Từ">
-              <Input value={form.term} onChange={(e) => set("term", e.target.value)} />
+            <Field label={zh ? "Từ (giản thể)" : "Từ"}>
+              <Input className={zh ? "font-han" : undefined} value={form.term} onChange={(e) => set("term", e.target.value)} />
             </Field>
             <Field label="Loại từ">
               <Select value={form.part_of_speech} onValueChange={(v) => set("part_of_speech", v)}>
@@ -106,7 +133,7 @@ export function WordEditDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PARTS_OF_SPEECH.map((p) => (
+                  {partsOfSpeech(word.language).map((p) => (
                     <SelectItem key={p} value={p}>
                       {posInfo(p).vi}
                     </SelectItem>
@@ -117,20 +144,53 @@ export function WordEditDialog({
             <Field label="Nghĩa tiếng Việt" className="sm:col-span-2">
               <Input value={form.meaning_vi} onChange={(e) => set("meaning_vi", e.target.value)} />
             </Field>
-            <Field label="Phiên âm UK">
-              <Input className="ipa" value={form.ipa_uk} onChange={(e) => set("ipa_uk", e.target.value)} />
-            </Field>
-            <Field label="Phiên âm US">
-              <Input className="ipa" value={form.ipa_us} onChange={(e) => set("ipa_us", e.target.value)} />
-            </Field>
-            <Field label="Định nghĩa tiếng Anh" className="sm:col-span-2">
+            {zh ? (
+              <>
+                <Field label="Pinyin">
+                  <Input className="pinyin" value={form.pinyin} onChange={(e) => set("pinyin", e.target.value)} />
+                </Field>
+                <Field label="Âm Hán Việt">
+                  <Input value={form.han_viet} onChange={(e) => set("han_viet", e.target.value)} />
+                </Field>
+                <Field label="Phồn thể (nếu khác)">
+                  <Input className="font-han" value={form.traditional} onChange={(e) => set("traditional", e.target.value)} />
+                </Field>
+                <Field label="Lượng từ">
+                  <Input className="font-han" value={form.measure_word} placeholder="个 (gè)" onChange={(e) => set("measure_word", e.target.value)} />
+                </Field>
+                <Field label="Cấp HSK">
+                  <Select value={form.hsk} onValueChange={(v) => set("hsk", v)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {HSK_LEVELS.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {level === "unknown" ? "Không rõ" : `HSK ${level}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="Phiên âm UK">
+                  <Input className="ipa" value={form.ipa_uk} onChange={(e) => set("ipa_uk", e.target.value)} />
+                </Field>
+                <Field label="Phiên âm US">
+                  <Input className="ipa" value={form.ipa_us} onChange={(e) => set("ipa_us", e.target.value)} />
+                </Field>
+              </>
+            )}
+            <Field label={zh ? "Nghĩa tiếng Anh" : "Định nghĩa tiếng Anh"} className="sm:col-span-2">
               <Textarea rows={2} value={form.definition_en} onChange={(e) => set("definition_en", e.target.value)} />
             </Field>
-            <Field label="Ví dụ (EN | VI)" className="sm:col-span-2">
-              <Textarea rows={3} value={form.examples} onChange={(e) => set("examples", e.target.value)} />
+            <Field label={zh ? "Ví dụ (中文 | pinyin | VI)" : "Ví dụ (EN | VI)"} className="sm:col-span-2">
+              <Textarea rows={3} className={zh ? "font-han" : undefined} value={form.examples} onChange={(e) => set("examples", e.target.value)} />
             </Field>
-            <Field label="Collocation (cụm | nghĩa)" className="sm:col-span-2">
-              <Textarea rows={3} value={form.collocations} onChange={(e) => set("collocations", e.target.value)} />
+            <Field label={zh ? "Cụm từ thường gặp (cụm | pinyin | nghĩa)" : "Collocation (cụm | nghĩa)"} className="sm:col-span-2">
+              <Textarea rows={3} className={zh ? "font-han" : undefined} value={form.collocations} onChange={(e) => set("collocations", e.target.value)} />
             </Field>
             <Field label="Đồng nghĩa (cách nhau dấu phẩy)">
               <Input value={form.synonyms} onChange={(e) => set("synonyms", e.target.value)} />

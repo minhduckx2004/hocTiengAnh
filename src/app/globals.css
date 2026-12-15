@@ -249,10 +249,18 @@
 }
 
 @layer utilities {
-  /* Phiên âm IPA cần font có đủ ký tự ə ʃ ˈ ŋ… */
-  .ipa {
+  /* Phiên âm IPA / pinyin cần font có đủ ký tự ə ʃ ˈ ŋ… ǎ ǐ ǒ ǔ ǚ */
+  .ipa,
+  .pinyin {
     font-family: var(--font-noto), "Segoe UI", "Lucida Sans Unicode", "Arial Unicode MS", sans-serif;
     letter-spacing: 0.01em;
+  }
+  /* Chữ Hán: dùng font CJK có sẵn của hệ điều hành (không tải webfont nặng) */
+  .font-han {
+    font-family:
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC",
+      var(--font-be-vietnam), sans-serif;
+    font-feature-settings: normal;
   }
   .text-brand-gradient {
     background-image: linear-gradient(110deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));

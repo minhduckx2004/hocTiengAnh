@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { getUser } from "@/lib/data"
+import { getLang, getUser } from "@/lib/data"
 import { createClient } from "@/lib/supabase/server"
 import { FOLDER_COLORS } from "@/lib/types"
 
@@ -23,7 +23,13 @@ export async function createFolder(input: FolderInput): Promise<Result<{ id: str
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.from("folders").insert(parsed.data).select("id").single()
+  // Folder mới thuộc ngôn ngữ đang học
+  const language = await getLang()
+  const { data, error } = await supabase
+    .from("folders")
+    .insert({ ...parsed.data, language })
+    .select("id")
+    .single()
   if (error) return { ok: false, error: "Không tạo được folder." }
 
   revalidatePath("/", "layout")

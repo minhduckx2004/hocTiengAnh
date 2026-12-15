@@ -13,9 +13,11 @@ import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { Highlight } from "@/components/word/highlight"
 import { PosBadge } from "@/components/word/pos-badge"
+import { Pronunciation } from "@/components/word/pronunciation"
 import { SpeakButton } from "@/components/word/speak-button"
 import { refreshAfterStudy, reviewWord } from "@/lib/actions/study"
-import { speak } from "@/lib/speech"
+import { exampleText, termFont } from "@/lib/lang"
+import { accentOf, speak } from "@/lib/speech"
 import { formatInterval, previewIntervals, type Grade } from "@/lib/srs"
 import type { Word } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -71,9 +73,9 @@ export function FlashcardSession({ cards, mode }: { cards: Word[]; mode: Mode })
     }
   }, [card, mode])
 
-  // Tự phát âm khi mặt trước là từ tiếng Anh
+  // Tự phát âm khi mặt trước là từ
   useEffect(() => {
-    if (card && autoSpeak && front === "term" && !flipped) speak(card.term, "uk", card.audio_uk)
+    if (card && autoSpeak && front === "term" && !flipped) speak(card.term, accentOf(card.language), card.audio_uk)
   }, [card, autoSpeak, front, flipped])
 
   useEffect(() => {
@@ -129,7 +131,7 @@ export function FlashcardSession({ cards, mode }: { cards: Word[]; mode: Mode })
         if (mode === "cram" && (g === 2 || g === 4)) return
         rate(g)
       } else if (e.key.toLowerCase() === "s" && card) {
-        speak(card.term, "uk", card.audio_uk)
+        speak(card.term, accentOf(card.language), card.audio_uk)
       }
     }
     window.addEventListener("keydown", onKey)
@@ -276,23 +278,26 @@ function FlipCard({
   const rotateZ = useTransform(x, [-200, 200], [-8, 8])
   const glow = useTransform(x, [-150, 0, 150], ["rgba(244,63,94,0.35)", "rgba(0,0,0,0)", "rgba(16,185,129,0.35)"])
   const example = word.examples[0]
+  const zh = word.language === "zh"
 
+  // Tiếng Trung: mặt trước chỉ có chữ Hán (+ nút đọc) để luyện nhận mặt chữ; pinyin ở mặt sau
   const termFace = (
     <div className="flex h-full flex-col items-center justify-center p-8 text-center">
       <PosBadge pos={word.part_of_speech} />
-      <p className="font-display mt-5 text-5xl font-semibold tracking-tight break-words sm:text-6xl">{word.term}</p>
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-        {word.ipa_uk && (
-          <span className="flex items-center gap-2">
-            <SpeakButton text={word.term} accent="uk" audioUrl={word.audio_uk} />
-            <span className="ipa text-muted-foreground">{word.ipa_uk}</span>
-          </span>
+      <p
+        className={cn(
+          termFont(word.language),
+          "mt-5 font-semibold break-words",
+          zh ? "text-6xl sm:text-7xl" : "text-5xl tracking-tight sm:text-6xl"
         )}
-        {word.ipa_us && (
-          <span className="flex items-center gap-2">
-            <SpeakButton text={word.term} accent="us" audioUrl={word.audio_us} />
-            <span className="ipa text-muted-foreground">{word.ipa_us}</span>
-          </span>
+      >
+        {word.term}
+      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+        {zh ? (
+          <SpeakButton text={word.term} accent="zh" className="aspect-square justify-center px-0" />
+        ) : (
+          <Pronunciation word={word} className="justify-center gap-x-3" />
         )}
       </div>
     </div>
@@ -310,30 +315,34 @@ function FlipCard({
     <div className="flex h-full flex-col overflow-y-auto p-7 sm:p-9">
       {front === "term" ? (
         <>
+          {zh && (
+            <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+              <span className="font-han text-3xl font-semibold">{word.term}</span>
+              <Pronunciation word={word} size="sm" />
+            </div>
+          )}
           <p className="text-3xl font-semibold sm:text-4xl">{word.meaning_vi}</p>
           {word.definition_en && <p className="text-muted-foreground mt-2">{word.definition_en}</p>}
         </>
       ) : (
         <>
-          <p className="font-display text-4xl font-semibold tracking-tight">{word.term}</p>
-          <div className="mt-2 flex items-center gap-2">
-            <SpeakButton text={word.term} accent="uk" audioUrl={word.audio_uk} />
-            <span className="ipa text-muted-foreground">{word.ipa_uk}</span>
-          </div>
+          <p className={cn(termFont(word.language), "font-semibold", zh ? "text-5xl" : "text-4xl tracking-tight")}>{word.term}</p>
+          <Pronunciation word={word} compact={!zh} className="mt-2" />
         </>
       )}
       {example && (
         <div className="border-primary/40 mt-6 border-l-2 pl-4">
-          <p className="leading-relaxed">
-            <Highlight text={example.en} term={word.term} />
+          <p className={cn("leading-relaxed", zh && "font-han text-lg")}>
+            <Highlight text={exampleText(example)} term={word.term} />
           </p>
+          {zh && example.pinyin && <p className="pinyin text-foreground/70 mt-0.5 text-sm">{example.pinyin}</p>}
           <p className="text-muted-foreground mt-0.5 text-sm">{example.vi}</p>
         </div>
       )}
       {word.collocations.length > 0 && (
         <div className="mt-6 flex flex-wrap gap-1.5">
           {word.collocations.slice(0, 4).map((c) => (
-            <span key={c.phrase} className="bg-muted rounded-full px-3 py-1 text-sm" title={c.meaning_vi}>
+            <span key={c.phrase} className={cn("bg-muted rounded-full px-3 py-1 text-sm", zh && "font-han")} title={c.pinyin ? `${c.pinyin} — ${c.meaning_vi}` : c.meaning_vi}>
               {c.phrase}
             </span>
           ))}
@@ -341,7 +350,8 @@ function FlipCard({
       )}
       {word.synonyms.length > 0 && (
         <p className="text-muted-foreground mt-4 text-sm">
-          <span className="font-medium text-emerald-700 dark:text-emerald-300">≈</span> {word.synonyms.slice(0, 4).join(", ")}
+          <span className="font-medium text-emerald-700 dark:text-emerald-300">≈</span>{" "}
+          <span className={cn(zh && "font-han")}>{word.synonyms.slice(0, 4).join(zh ? "、" : ", ")}</span>
         </p>
       )}
     </div>

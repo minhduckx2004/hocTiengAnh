@@ -3,12 +3,12 @@ import type { Metadata } from "next"
 import { Importer } from "@/components/add/importer"
 import { AuroraText } from "@/components/ui/aurora-text"
 import { BlurFade } from "@/components/ui/blur-fade"
-import { getFolders } from "@/lib/data"
+import { getFolders, getLang } from "@/lib/data"
 
 export const metadata: Metadata = { title: "Thêm từ mới" }
 
 export default async function AddPage({ searchParams }: PageProps<"/add">) {
-  const [{ folder }, folders] = await Promise.all([searchParams, getFolders()])
+  const [{ folder }, folders, lang] = await Promise.all([searchParams, getFolders(), getLang()])
   const defaultFolderId = typeof folder === "string" && folders.some((f) => f.id === folder) ? folder : null
 
   return (
@@ -20,12 +20,19 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
             AI lo phần còn lại
           </AuroraText>
         </h1>
-        <p className="text-muted-foreground mt-2 max-w-2xl text-sm sm:text-base">
-          Dán bảng từ vựng của bạn. Lexi tự điền loại từ, phiên âm, nghĩa, ví dụ
-          <span className="hidden sm:inline">, họ từ, đồng/trái nghĩa và collocation</span>. Bạn xem lại rồi mới lưu.
-        </p>
+        {lang === "zh" ? (
+          <p className="text-muted-foreground mt-2 max-w-2xl text-sm sm:text-base">
+            Dán bảng từ <b className="text-foreground">tiếng Trung</b> của bạn. Lexi tự điền pinyin, Hán Việt, nghĩa, ví dụ
+            <span className="hidden sm:inline">, cấp HSK, lượng từ, từ liên quan và cụm từ thường gặp</span>. Bạn xem lại rồi mới lưu.
+          </p>
+        ) : (
+          <p className="text-muted-foreground mt-2 max-w-2xl text-sm sm:text-base">
+            Dán bảng từ <b className="text-foreground">tiếng Anh</b> của bạn. Lexi tự điền loại từ, phiên âm, nghĩa, ví dụ
+            <span className="hidden sm:inline">, họ từ, đồng/trái nghĩa và collocation</span>. Bạn xem lại rồi mới lưu.
+          </p>
+        )}
       </BlurFade>
-      <Importer folders={folders} defaultFolderId={defaultFolderId} />
+      <Importer key={lang} folders={folders} defaultFolderId={defaultFolderId} lang={lang} />
     </div>
   )
 }

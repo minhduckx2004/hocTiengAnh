@@ -1,4 +1,5 @@
-import { escapeRegExp, levenshtein, normalize, shuffle, stripDiacritics } from "./text"
+import { exampleText } from "./lang"
+import { escapeRegExp, hasHan, levenshtein, normalize, shuffle, stripDiacritics, tonelessPinyin } from "./text"
 import type { Cloze, QuizMode, Word } from "./types"
 
 export type QuizWord = Pick<
@@ -15,6 +16,10 @@ export type QuizWord = Pick<
   | "examples"
   | "cloze"
   | "folder_id"
+  | "language"
+  | "pinyin"
+  | "han_viet"
+  | "traditional"
 >
 
 export type Question =
@@ -36,10 +41,14 @@ function pickCloze(word: QuizWord): Cloze | null {
   if (fromAi.length) return fromAi[Math.floor(Math.random() * fromAi.length)]
 
   for (const ex of word.examples ?? []) {
-    const re = new RegExp(`\\b${escapeRegExp(word.term)}\\b`, "i")
-    const match = ex.en.match(re)
+    const text = exampleText(ex)
+    // Chữ Hán không có ranh giới từ → so khớp chuỗi con
+    const re = hasHan(word.term)
+      ? new RegExp(escapeRegExp(word.term))
+      : new RegExp(`\\b${escapeRegExp(word.term)}\\b`, "i")
+    const match = text.match(re)
     if (match) {
-      return { sentence: ex.en.replace(re, "____"), answer: match[0], vi: ex.vi }
+      return { sentence: text.replace(re, "____"), answer: match[0], vi: ex.vi }
     }
   }
   return null
@@ -87,10 +96,13 @@ export function buildQuiz(words: QuizWord[], mode: QuizConfigMode, count: number
 
 export type SpellingVerdict = "correct" | "close" | "wrong"
 
+type SpellTarget = Pick<QuizWord, "term" | "language" | "pinyin" | "traditional">
+
 /** Chấm "nghĩa → từ": chấp nhận sai chính tả nhẹ thành "gần đúng". */
-export function checkSpelling(answer: string, term: string): SpellingVerdict {
+export function checkSpelling(answer: string, word: SpellTarget): SpellingVerdict {
+  if (word.language === "zh") return checkChinese(answer, word)
   const a = normalize(answer)
-  const t = normalize(term)
+  const t = normalize(word.term)
   if (!a) return "wrong"
   if (a === t) return "correct"
   // Cho phép bỏ "to" ở động từ, mạo từ ở cụm danh từ
@@ -99,6 +111,29 @@ export function checkSpelling(answer: string, term: string): SpellingVerdict {
   const distance = levenshtein(a, t)
   const tolerance = t.length <= 4 ? 1 : t.length <= 8 ? 1 : 2
   return distance <= tolerance ? "close" : "wrong"
+}
+
+/**
+ * Tiếng Trung: gõ chữ Hán (giản thể hoặc phồn thể) hoặc gõ pinyin đều được.
+ * Pinyin không cần dấu thanh; sai 1 chữ Hán / 1 chữ cái pinyin ở từ dài → "gần đúng".
+ */
+function checkChinese(answer: string, word: SpellTarget): SpellingVerdict {
+  const compact = (s: string) => normalize(s).replace(/[\s·]/g, "")
+  const a = compact(answer)
+  if (!a) return "wrong"
+
+  if (hasHan(a)) {
+    const forms = [word.term, word.traditional].filter(Boolean).map(compact)
+    if (forms.includes(a)) return "correct"
+    const t = forms[0] ?? ""
+    return t.length >= 3 && forms.some((f) => levenshtein(a, f) <= 1) ? "close" : "wrong"
+  }
+
+  const p = tonelessPinyin(word.pinyin ?? "")
+  const given = tonelessPinyin(answer)
+  if (!p || !given) return "wrong"
+  if (given === p) return "correct"
+  return p.length >= 6 && levenshtein(given, p) <= 1 ? "close" : "wrong"
 }
 
 /** Chấm "từ → nghĩa": khớp một trong các nghĩa (tách bởi , ; /) → tự động đúng. */
@@ -113,8 +148,18 @@ export function checkMeaning(answer: string, meaning: string): boolean {
   return parts.some((p) => p === a || (a.length >= 4 && (p.includes(a) || a.includes(p))))
 }
 
-export function hintFor(term: string) {
-  return term
+export function hintFor(word: Pick<QuizWord, "term" | "language" | "pinyin">) {
+  // Tiếng Trung: chữ cái đầu của pinyin + số chữ Hán, ví dụ "x____ · 2 chữ"
+  if (word.language === "zh") {
+    const masked = (word.pinyin ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((w) => w[0] + w.slice(1).replace(/\p{L}/gu, "_"))
+      .join("  ")
+    const count = [...word.term].filter((ch) => hasHan(ch)).length
+    return [masked, count ? `${count} chữ` : ""].filter(Boolean).join(" · ")
+  }
+  return word.term
     .split(" ")
     .map((w) => w[0] + w.slice(1).replace(/[a-zA-Z]/g, "_"))
     .join("  ")

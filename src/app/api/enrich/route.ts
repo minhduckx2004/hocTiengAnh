@@ -1,18 +1,28 @@
 import { NextResponse } from "next/server"
 
-import { EnrichError, enrichWithClaude } from "@/lib/enrich/claude"
+import { EnrichError, enrichChineseWithClaude, enrichWithClaude } from "@/lib/enrich/claude"
 import { fetchAudio } from "@/lib/enrich/dictionary"
-import { EnrichRequestSchema, type AiEntry } from "@/lib/enrich/schema"
+import { EnrichRequestSchema, type AiEntry, type ZhEntry } from "@/lib/enrich/schema"
 import { createClient } from "@/lib/supabase/server"
 import { cacheKey, normalize } from "@/lib/text"
-import type { EnrichedItem, WordContent } from "@/lib/types"
+import type { EnrichedItem, Lang, WordContent } from "@/lib/types"
 
 export const maxDuration = 60
 
 const DAILY_LIMIT = Number(process.env.AI_DAILY_WORD_LIMIT ?? 300)
 
+/** Trường riêng của tiếng Trung — để trống với từ tiếng Anh. */
+const NO_ZH = { pinyin: "", han_viet: "", traditional: "", measure_word: "", hsk: null }
+
+/** Dữ liệu cache cũ (trước khi có tiếng Trung) chưa có các trường mới. */
+function fromCache(data: WordContent, language: Lang): WordContent {
+  return { ...NO_ZH, ...data, language }
+}
+
 function toContent(entry: AiEntry, audio: { uk: string | null; us: string | null }): WordContent {
   return {
+    language: "en",
+    ...NO_ZH,
     term: entry.term.trim(),
     meaning_vi: entry.meaning_vi.trim(),
     part_of_speech: entry.part_of_speech,
@@ -32,6 +42,52 @@ function toContent(entry: AiEntry, audio: { uk: string | null; us: string | null
   }
 }
 
+function toContentZh(entry: ZhEntry): WordContent {
+  const term = entry.term.trim()
+  return {
+    language: "zh",
+    term,
+    meaning_vi: entry.meaning_vi.trim(),
+    part_of_speech: entry.part_of_speech,
+    pinyin: entry.pinyin.trim(),
+    han_viet: entry.han_viet.trim().toLowerCase(),
+    traditional: entry.traditional.trim() === term ? "" : entry.traditional.trim(),
+    measure_word: entry.measure_word.trim(),
+    hsk: entry.hsk === "unknown" ? null : entry.hsk,
+    ipa_uk: "",
+    ipa_us: "",
+    audio_uk: null,
+    audio_us: null,
+    definition_en: entry.definition_en,
+    cefr: null,
+    examples: entry.examples.slice(0, 3),
+    cloze: entry.cloze.filter((c) => c.sentence.includes("____")).slice(0, 3),
+    word_family: entry.word_family.slice(0, 8),
+    synonyms: entry.synonyms.slice(0, 5),
+    antonyms: entry.antonyms.slice(0, 5),
+    collocations: entry.collocations.slice(0, 6),
+    usage_note: entry.usage_note,
+  }
+}
+
+async function enrich(language: Lang, items: { term: string; hint: string }[]): Promise<(WordContent | null)[]> {
+  if (language === "zh") {
+    const entries = await enrichChineseWithClaude(items)
+    const byIndex = new Map(entries.map((e) => [e.index, e]))
+    return items.map((_, i) => {
+      const entry = byIndex.get(i)
+      return entry ? toContentZh(entry) : null
+    })
+  }
+  const entries = await enrichWithClaude(items)
+  const byIndex = new Map(entries.map((e) => [e.index, e]))
+  const audios = await Promise.all(items.map((m, i) => fetchAudio(byIndex.get(i)?.term ?? m.term)))
+  return items.map((_, i) => {
+    const entry = byIndex.get(i)
+    return entry ? toContent(entry, audios[i]) : null
+  })
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient()
   const { data: auth } = await supabase.auth.getClaims()
@@ -43,12 +99,12 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Dữ liệu gửi lên không hợp lệ." }, { status: 400 })
   }
-  const items = parsed.data.items
+  const { items, language } = parsed.data
 
-  // 1. Tra kho dùng chung trước
-  const keys = items.map((i) => cacheKey(i.term, i.hint))
+  // 1. Tra kho dùng chung trước (khoá tiếng Trung có tiền tố để không đụng tiếng Anh)
+  const keys = items.map((i) => (language === "zh" ? `zh|${cacheKey(i.term, i.hint)}` : cacheKey(i.term, i.hint)))
   const { data: cached } = await supabase.from("dictionary_cache").select("key, data").in("key", keys)
-  const cacheMap = new Map((cached ?? []).map((row) => [row.key as string, row.data as WordContent]))
+  const cacheMap = new Map((cached ?? []).map((row) => [row.key as string, fromCache(row.data as WordContent, language)]))
 
   const missing = items
     .map((item, idx) => ({ ...item, idx }))
@@ -73,17 +129,15 @@ export async function POST(request: Request) {
     }
 
     try {
-      const entries = await enrichWithClaude(missing.map(({ term, hint }) => ({ term, hint })))
-      const byIndex = new Map(entries.map((e) => [e.index, e]))
-      const audios = await Promise.all(
-        missing.map((m, i) => fetchAudio(byIndex.get(i)?.term ?? m.term))
+      const contents = await enrich(
+        language,
+        missing.map(({ term, hint }) => ({ term, hint }))
       )
 
       const rows: { key: string; term: string; data: WordContent }[] = []
       missing.forEach((m, i) => {
-        const entry = byIndex.get(i)
-        if (!entry) return
-        const content = toContent(entry, audios[i])
+        const content = contents[i]
+        if (!content) return
         fresh.set(m.idx, content)
         rows.push({ key: keys[m.idx], term: content.term, data: content })
       })
@@ -107,6 +161,7 @@ export async function POST(request: Request) {
   const { data: existing } = await supabase
     .from("words")
     .select("term, folders(name)")
+    .eq("language", language)
     .in("term", [...new Set([...terms, ...terms.map((t) => t.toLowerCase())])])
   const existingMap = new Map(
     (existing ?? []).map((w) => [

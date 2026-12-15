@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { QuizRunner } from "@/components/study/quiz-runner"
 import { ScopeSelect } from "@/components/study/study-toolbar"
 import { BlurFade } from "@/components/ui/blur-fade"
-import { getFolders, getWords } from "@/lib/data"
+import { getFolders, getLang, getWords } from "@/lib/data"
 import type { QuizWord } from "@/lib/quiz"
 
 export const metadata: Metadata = { title: "Quiz" }
@@ -12,7 +12,11 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
   const params = await searchParams
   const folderId = typeof params.folder === "string" ? params.folder : null
   const hardOnly = params.hard === "1"
-  const [folders, words] = await Promise.all([getFolders(), getWords({ folderId, filter: hardOnly ? "hard" : "all" })])
+  const [folders, words, lang] = await Promise.all([
+    getFolders(),
+    getWords({ folderId, filter: hardOnly ? "hard" : "all" }),
+    getLang(),
+  ])
 
   const pool: QuizWord[] = words.map((w) => ({
     id: w.id,
@@ -27,6 +31,10 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
     examples: w.examples,
     cloze: w.cloze,
     folder_id: w.folder_id,
+    language: w.language,
+    pinyin: w.pinyin,
+    han_viet: w.han_viet,
+    traditional: w.traditional,
   }))
 
   return (
@@ -38,7 +46,7 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
         </div>
         <ScopeSelect folders={folders} allowHard className="min-w-0 flex-1 sm:max-w-60 sm:min-w-48" />
       </BlurFade>
-      <QuizRunner key={`${folderId}-${hardOnly}`} words={pool} />
+      <QuizRunner key={`${lang}-${folderId}-${hardOnly}`} words={pool} lang={lang} />
     </div>
   )
 }

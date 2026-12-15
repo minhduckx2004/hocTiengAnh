@@ -50,7 +50,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { signOut } from "@/lib/actions/auth"
-import type { FolderWithCount } from "@/lib/types"
+import { LANGS } from "@/lib/lang"
+import type { FolderWithCount, Lang } from "@/lib/types"
 
 const NAV = [
   { href: "/", label: "Tổng quan", icon: LayoutDashboard },
@@ -62,9 +63,11 @@ const NAV = [
 export function AppSidebar({
   user,
   folders,
+  lang,
 }: {
   user: { email: string }
   folders: FolderWithCount[]
+  lang: Lang
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -109,7 +112,7 @@ export function AppSidebar({
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Học</SidebarGroupLabel>
+          <SidebarGroupLabel>Học {LANGS[lang].learner}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {NAV.map(({ href, label, icon: Icon }) => (
@@ -139,7 +142,7 @@ export function AppSidebar({
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Folder</SidebarGroupLabel>
+          <SidebarGroupLabel>Folder {LANGS[lang].learner}</SidebarGroupLabel>
           <SidebarGroupAction title="Tạo folder" onClick={() => setDialogOpen(true)}>
             <Plus /> <span className="sr-only">Tạo folder</span>
           </SidebarGroupAction>

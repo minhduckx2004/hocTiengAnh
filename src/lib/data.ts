@@ -1,10 +1,12 @@
 import "server-only"
 
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { cache } from "react"
 
+import { LANG_COOKIE, parseLang } from "@/lib/lang"
 import { createClient } from "@/lib/supabase/server"
-import type { Folder, FolderWithCount, Word } from "@/lib/types"
+import type { Folder, FolderWithCount, Lang, Word } from "@/lib/types"
 
 /** Lấy user hiện tại (đã xác thực JWT). Chưa đăng nhập → chuyển về /login. */
 export const getUser = cache(async () => {
@@ -15,12 +17,21 @@ export const getUser = cache(async () => {
   return { id: claims.sub, email: (claims.email as string | undefined) ?? "" }
 })
 
-export const getFolders = cache(async (): Promise<FolderWithCount[]> => {
+/** Ngôn ngữ đang học (lưu trong cookie, mặc định tiếng Anh). */
+export const getLang = cache(async (): Promise<Lang> => {
+  const store = await cookies()
+  return parseLang(store.get(LANG_COOKIE)?.value)
+})
+
+/** Folder của một ngôn ngữ (mặc định: ngôn ngữ đang học). */
+export const getFolders = cache(async (lang?: Lang): Promise<FolderWithCount[]> => {
   await getUser()
+  const language = lang ?? (await getLang())
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("folders")
     .select("*, words(count)")
+    .eq("language", language)
     .order("created_at", { ascending: true })
   if (error) throw error
   return (data ?? []).map(({ words, ...folder }) => ({
@@ -47,14 +58,28 @@ export function descendantIds(folders: Folder[], rootId: string) {
 
 export type WordFilter = "all" | "due" | "hard" | "new" | "unsorted"
 
-export async function getWords(opts: { folderId?: string | null; filter?: WordFilter } = {}) {
+/** Ngôn ngữ của một folder (null nếu không tồn tại / không phải của mình). */
+export async function getFolderLanguage(id: string): Promise<Lang | null> {
+  await getUser()
+  const supabase = await createClient()
+  const { data } = await supabase.from("folders").select("language").eq("id", id).maybeSingle()
+  return data ? parseLang(data.language) : null
+}
+
+/**
+ * Từ vựng theo folder (gồm folder con) hoặc toàn bộ từ của ngôn ngữ đang học.
+ * Folder đã thuộc về một ngôn ngữ nên khi có folderId thì không lọc thêm.
+ */
+export async function getWords(opts: { folderId?: string | null; filter?: WordFilter; lang?: Lang } = {}) {
   await getUser()
   const supabase = await createClient()
   let query = supabase.from("words").select("*").order("created_at", { ascending: false }).limit(3000)
 
   if (opts.folderId) {
-    const folders = await getFolders()
+    const folders = await getFolders(opts.lang)
     query = query.in("folder_id", descendantIds(folders, opts.folderId))
+  } else {
+    query = query.eq("language", opts.lang ?? (await getLang()))
   }
   switch (opts.filter) {
     case "due":
@@ -87,6 +112,7 @@ export async function getWord(id: string) {
 /** Thẻ cần ôn: thẻ đến hạn (đã học) + tối đa `newLimit` từ mới. */
 export async function getStudyQueue(opts: { folderId?: string | null; newLimit?: number }) {
   await getUser()
+  const lang = await getLang()
   const supabase = await createClient()
   const now = new Date().toISOString()
   const folderIds = opts.folderId ? descendantIds(await getFolders(), opts.folderId) : null
@@ -107,6 +133,9 @@ export async function getStudyQueue(opts: { folderId?: string | null; newLimit?:
   if (folderIds) {
     dueQuery = dueQuery.in("folder_id", folderIds)
     newQuery = newQuery.in("folder_id", folderIds)
+  } else {
+    dueQuery = dueQuery.eq("language", lang)
+    newQuery = newQuery.eq("language", lang)
   }
 
   const [due, fresh] = await Promise.all([dueQuery, newQuery])
@@ -132,17 +161,20 @@ const dayKey = (d: Date) =>
 
 export async function getDashboardStats(): Promise<DashboardStats> {
   await getUser()
+  const lang = await getLang()
   const supabase = await createClient()
   const now = new Date().toISOString()
   const head = { count: "exact" as const, head: true }
+  const words = () => supabase.from("words").select("id", head).eq("language", lang)
 
+  // Số liệu theo ngôn ngữ đang học; chuỗi ngày học tính chung cả hai ngôn ngữ
   const [total, dueNow, newCount, mastered, hard, activity] = await Promise.all([
-    supabase.from("words").select("id", head),
-    supabase.from("words").select("id", head).gt("srs_state", 0).lte("due_at", now),
-    supabase.from("words").select("id", head).eq("srs_state", 0),
+    words(),
+    words().gt("srs_state", 0).lte("due_at", now),
+    words().eq("srs_state", 0),
     // "Đã thuộc": độ bền trí nhớ từ 21 ngày trở lên
-    supabase.from("words").select("id", head).gte("stability", 21),
-    supabase.from("words").select("id", head).eq("is_hard", true),
+    words().gte("stability", 21),
+    words().eq("is_hard", true),
     supabase.rpc("activity_days", { p_days: 120 }),
   ])
 

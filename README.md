@@ -1,8 +1,12 @@
-# Lexi — sổ từ vựng tiếng Anh
+# Lexi — sổ từ vựng tiếng Anh & tiếng Trung
 
 Dán bảng từ vựng → AI (Claude Haiku) điền loại từ, phiên âm UK/US, nghĩa Việt + định nghĩa Anh, ví dụ, họ từ,
 đồng/trái nghĩa, collocation → ôn bằng flashcard (lặp lại ngắt quãng FSRS) và quiz 3 dạng. Dùng tốt trên điện thoại
 (cài lên màn hình chính như app).
+
+**Tiếng Trung:** bấm nút **EN / 中** ở góc trên để đổi sổ. Từ tiếng Trung có pinyin, âm Hán Việt, phồn thể, cấp HSK,
+lượng từ, ví dụ kèm pinyin, từ liên quan và cụm từ thường gặp. Quiz "nghĩa → từ" nhận cả chữ Hán lẫn pinyin (không
+cần dấu thanh). Folder và từ của hai ngôn ngữ tách riêng; chuỗi ngày học tính chung.
 
 **Công nghệ:** Next.js 16 · React 19 · Tailwind v4 · shadcn/ui · Magic UI · motion · Supabase (Postgres + Auth) ·
 Claude API (`claude-haiku-5-5`) · ts-fsrs.
@@ -56,7 +60,9 @@ Seed local cho phép đăng ký bằng `test@lexi.local` và có sẵn 6 từ m�
 1. supabase.com → **New project**. Region nên chọn **Southeast Asia (Singapore)** để nhanh nhất từ Việt Nam. Lưu lại
    mật khẩu database.
 2. Mở **SQL Editor** → *New query* → dán toàn bộ nội dung file
-   [supabase/migrations/20261215000000_init.sql](supabase/migrations/20261215000000_init.sql) → **Run**.
+   [supabase/migrations/20261215000000_init.sql](supabase/migrations/20261215000000_init.sql) → **Run**. Làm tiếp
+   như vậy với [supabase/migrations/20261215145418_add_chinese.sql](supabase/migrations/20261215145418_add_chinese.sql)
+   (thêm tiếng Trung). Hoặc chạy `npx supabase db push` nếu đã `supabase link`.
 3. Thêm email được phép đăng ký (vẫn trong SQL Editor):
 
    ```sql

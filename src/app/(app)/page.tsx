@@ -11,18 +11,19 @@ import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { DotPattern } from "@/components/ui/dot-pattern"
 import { ShimmerButton } from "@/components/ui/shimmer-button"
-import { getDashboardStats, getFolders, getUser } from "@/lib/data"
+import { getDashboardStats, getFolders, getLang, getUser } from "@/lib/data"
+import { LANGS, type Lang } from "@/lib/lang"
 import { greeting } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 
 export default async function DashboardPage() {
-  const [user, stats, folders] = await Promise.all([getUser(), getDashboardStats(), getFolders()])
+  const [user, stats, folders, lang] = await Promise.all([getUser(), getDashboardStats(), getFolders(), getLang()])
   const name = user.email.split("@")[0]
   const rootFolders = folders.filter((f) => !f.parent_id)
   const subCount = (id: string) => folders.filter((f) => f.parent_id === id).length
 
   if (stats.total === 0) {
-    return <Onboarding name={name} />
+    return <Onboarding name={name} lang={lang} />
   }
 
   return (
@@ -39,7 +40,7 @@ export default async function DashboardPage() {
               <div className="mt-3 flex items-end gap-3">
                 <span className="text-6xl leading-none font-semibold tracking-tight sm:text-7xl">{stats.dueNow}</span>
                 <span className="text-muted-foreground pb-1.5 text-lg leading-snug">
-                  thẻ đang chờ
+                  thẻ {LANGS[lang].learner} đang chờ
                   <br />
                   bạn ôn hôm nay
                 </span>
@@ -81,7 +82,7 @@ export default async function DashboardPage() {
       <BlurFade delay={0.14}>
         <section>
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Folder của bạn</h2>
+            <h2 className="text-lg font-semibold">Folder {LANGS[lang].learner}</h2>
             <NewFolderButton folders={folders} />
           </div>
           {rootFolders.length ? (
@@ -101,12 +102,19 @@ export default async function DashboardPage() {
   )
 }
 
-function Onboarding({ name }: { name: string }) {
-  const steps = [
-    { icon: Sparkles, title: "Dán bảng từ", text: "Copy từ Excel, Notion, Word… dạng “từ | nghĩa”." },
-    { icon: BookMarked, title: "AI điền giúp", text: "Phiên âm, ví dụ, họ từ, đồng/trái nghĩa, collocation." },
-    { icon: GalleryVerticalEnd, title: "Ôn mỗi ngày", text: "Flashcard ngắt quãng + quiz 3 dạng." },
-  ]
+function Onboarding({ name, lang }: { name: string; lang: Lang }) {
+  const steps =
+    lang === "zh"
+      ? [
+          { icon: Sparkles, title: "Dán bảng từ", text: "Copy từ Excel, Notion, Word… dạng “汉字 | nghĩa”." },
+          { icon: BookMarked, title: "AI điền giúp", text: "Pinyin, Hán Việt, HSK, ví dụ, từ liên quan, cụm từ." },
+          { icon: GalleryVerticalEnd, title: "Ôn mỗi ngày", text: "Flashcard ngắt quãng + quiz 3 dạng." },
+        ]
+      : [
+          { icon: Sparkles, title: "Dán bảng từ", text: "Copy từ Excel, Notion, Word… dạng “từ | nghĩa”." },
+          { icon: BookMarked, title: "AI điền giúp", text: "Phiên âm, ví dụ, họ từ, đồng/trái nghĩa, collocation." },
+          { icon: GalleryVerticalEnd, title: "Ôn mỗi ngày", text: "Flashcard ngắt quãng + quiz 3 dạng." },
+        ]
   return (
     <BlurFade>
       <section className="bg-card relative overflow-hidden rounded-3xl border p-8 text-center shadow-sm sm:p-14">
@@ -115,8 +123,11 @@ function Onboarding({ name }: { name: string }) {
         <div className="relative mx-auto max-w-2xl">
           <p className="text-muted-foreground text-sm">Xin chào {name} 👋</p>
           <h1 className="font-display mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-            Sổ từ vựng của bạn <span className="text-brand-gradient italic">đang chờ</span> những từ đầu tiên
+            Sổ từ {LANGS[lang].learner} của bạn <span className="text-brand-gradient italic">đang chờ</span> những từ đầu tiên
           </h1>
+          <p className="text-muted-foreground mt-3 text-sm">
+            Đổi ngôn ngữ học bằng nút <b className="text-foreground">EN / 中</b> ở góc trên.
+          </p>
           <div className="mt-10 grid gap-4 text-left sm:grid-cols-3">
             {steps.map(({ icon: Icon, title, text }, i) => (
               <div key={title} className="bg-background/70 rounded-2xl border p-4">

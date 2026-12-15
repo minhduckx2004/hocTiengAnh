@@ -9,6 +9,8 @@ import { PosBadge } from "@/components/word/pos-badge"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command"
 import { Spinner } from "@/components/ui/spinner"
 import { searchWords, type SearchHit } from "@/lib/actions/words"
+import { termFont } from "@/lib/lang"
+import { cn } from "@/lib/utils"
 
 import { OPEN_COMMAND_EVENT } from "./app-header"
 
@@ -64,14 +66,19 @@ export function CommandMenu() {
   return (
     <CommandDialog open={open} onOpenChange={setOpen} title="Tìm kiếm" description="Tìm từ hoặc chuyển trang nhanh">
       <Command>
-        <CommandInput placeholder="Gõ từ tiếng Anh hoặc nghĩa tiếng Việt…" value={query} onValueChange={setQuery} />
+        <CommandInput placeholder="Gõ từ, pinyin hoặc nghĩa tiếng Việt…" value={query} onValueChange={setQuery} />
         <CommandList>
           <CommandEmpty>{pending ? <Spinner className="mx-auto" /> : "Không tìm thấy từ nào."}</CommandEmpty>
           {visibleHits.length > 0 && (
             <CommandGroup heading="Từ vựng">
               {visibleHits.map((hit) => (
-                <CommandItem key={hit.id} value={`${hit.term} ${hit.meaning_vi} ${hit.id}`} onSelect={() => go(`/words/${hit.id}`)}>
-                  <span className="font-display text-base font-medium">{hit.term}</span>
+                <CommandItem
+                  key={hit.id}
+                  value={`${hit.term} ${hit.pinyin} ${hit.meaning_vi} ${hit.id}`}
+                  onSelect={() => go(`/words/${hit.id}`)}
+                >
+                  <span className={cn(termFont(hit.language), "text-base font-medium")}>{hit.term}</span>
+                  {hit.language === "zh" && hit.pinyin && <span className="text-muted-foreground shrink-0 text-xs">{hit.pinyin}</span>}
                   <span className="text-muted-foreground truncate">{hit.meaning_vi}</span>
                   <PosBadge pos={hit.part_of_speech} short className="ml-auto h-5 px-2 text-[11px]" />
                 </CommandItem>

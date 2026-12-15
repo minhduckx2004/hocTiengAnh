@@ -7,23 +7,27 @@ import { FolderMenu } from "@/components/folders/folder-menu"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
 import { WordList } from "@/components/word/word-list"
-import { getFolders, getWords } from "@/lib/data"
+import { LangSync } from "@/components/layout/lang-switch"
+import { getFolderLanguage, getFolders, getWords } from "@/lib/data"
 import { folderStyle } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 
 export default async function FolderPage({ params }: PageProps<"/folders/[id]">) {
   const { id } = await params
-  const folders = await getFolders()
+  const lang = await getFolderLanguage(id)
+  if (!lang) notFound()
+  const folders = await getFolders(lang)
   const folder = folders.find((f) => f.id === id)
   if (!folder) notFound()
 
-  const words = await getWords({ folderId: id })
+  const words = await getWords({ folderId: id, lang })
   const children = folders.filter((f) => f.parent_id === id)
   const parent = folder.parent_id ? folders.find((f) => f.id === folder.parent_id) : null
   const style = folderStyle(folder.color)
 
   return (
     <div className="space-y-8">
+      <LangSync lang={lang} />
       <BlurFade>
         <section className="bg-card relative overflow-hidden rounded-3xl border p-6 sm:p-8">
           <div

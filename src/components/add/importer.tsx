@@ -34,8 +34,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { PosBadge } from "@/components/word/pos-badge"
 import { WordBody } from "@/components/word/word-detail"
 import { saveWords } from "@/lib/actions/words"
+import { readingOf, termFont } from "@/lib/lang"
 import { parsePaste } from "@/lib/parse-paste"
-import { PARTS_OF_SPEECH, type EnrichedItem, type Folder, type ParsedItem, type WordContent } from "@/lib/types"
+import { partsOfSpeech, type EnrichedItem, type Folder, type Lang, type ParsedItem, type WordContent } from "@/lib/types"
 import { posInfo } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 
@@ -51,6 +52,18 @@ bank\tbờ sông
 in the long run\tvề lâu dài
 mitigate\tgiảm nhẹ`
 
+const SAMPLE_ZH = `学习\thọc tập
+朋友\tbạn bè
+打电话\tgọi điện thoại
+认识\tquen biết
+努力\tcố gắng
+一路平安\tthượng lộ bình an`
+
+const PLACEHOLDER = {
+  en: "abandon\ttừ bỏ\nresilient - kiên cường\ntake up: bắt đầu (sở thích)\nmitigate\n\nCopy thẳng từ Excel, Google Sheets, Word, Notion… đều được.",
+  zh: "学习\thọc tập\n朋友 - bạn bè\n认识 rènshi quen biết\n努力\n\nCopy thẳng từ Excel, Google Sheets, Word, Notion… đều được.\nCó thể kèm pinyin, giản thể hay phồn thể đều được.",
+}
+
 type Row = {
   key: string
   input: ParsedItem
@@ -59,8 +72,14 @@ type Row = {
   error?: string
 }
 
-function minimalContent(input: ParsedItem): WordContent {
+function minimalContent(input: ParsedItem, language: Lang): WordContent {
   return {
+    language,
+    pinyin: "",
+    han_viet: "",
+    traditional: "",
+    measure_word: "",
+    hsk: null,
     term: input.term,
     meaning_vi: input.hint,
     part_of_speech: "other",
@@ -86,7 +105,15 @@ function toContent(item: EnrichedItem): WordContent {
   return content
 }
 
-export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defaultFolderId: string | null }) {
+export function Importer({
+  folders,
+  defaultFolderId,
+  lang = "en",
+}: {
+  folders: Folder[]
+  defaultFolderId: string | null
+  lang?: Lang
+}) {
   const router = useRouter()
   const [stage, setStage] = useState<"input" | "processing" | "review">("input")
   const [text, setText] = useState("")
@@ -97,7 +124,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
   const [saving, startSaving] = useTransition()
   const stopRef = useRef(false)
 
-  const parsed = useMemo(() => parsePaste(text), [text])
+  const parsed = useMemo(() => parsePaste(text, lang), [text, lang])
   const done = rows.filter((r) => r.status === "done" || r.status === "error").length
   const okRows = rows.filter((r) => r.status === "done" && r.item)
   const failedRows = rows.filter((r) => r.status === "error")
@@ -124,7 +151,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
           const res = await fetch("/api/enrich", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items: batch.map((r) => r.input) }),
+            body: JSON.stringify({ language: lang, items: batch.map((r) => r.input) }),
           })
           const json = await res.json().catch(() => ({}))
           if (!res.ok) {
@@ -166,7 +193,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
 
   function save(withoutAi = false) {
     const items: WordContent[] = withoutAi
-      ? parsed.map(minimalContent)
+      ? parsed.map((input) => minimalContent(input, lang))
       : okRows.map((r) => toContent(r.item!))
     if (!items.length) return
     startSaving(async () => {
@@ -221,7 +248,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                   <ClipboardPaste className="size-4" /> Dán bảng từ vựng vào đây
                 </span>
                 {!text && (
-                  <Button variant="ghost" size="xs" onClick={() => setText(SAMPLE)}>
+                  <Button variant="ghost" size="xs" onClick={() => setText(lang === "zh" ? SAMPLE_ZH : SAMPLE)}>
                     Dùng thử ví dụ
                   </Button>
                 )}
@@ -235,7 +262,8 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 autoFocus
-                placeholder={"abandon\ttừ bỏ\nresilient - kiên cường\ntake up: bắt đầu (sở thích)\nmitigate\n\nCopy thẳng từ Excel, Google Sheets, Word, Notion… đều được."}
+                placeholder={PLACEHOLDER[lang]}
+                lang={lang === "zh" ? "zh-CN" : "en"}
                 className="min-h-60 resize-y rounded-2xl border-0 bg-transparent px-4 py-3 font-mono text-base leading-7 shadow-none focus-visible:ring-0 sm:min-h-[340px] sm:text-[15px]"
               />
             </div>
@@ -255,7 +283,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                   <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1 text-sm">
                     {parsed.slice(0, 50).map((p) => (
                       <li key={p.term} className="bg-muted/50 flex items-baseline gap-2 rounded-lg px-3 py-1.5">
-                        <span className="font-medium">{p.term}</span>
+                        <span className={cn("font-medium", lang === "zh" && "font-han text-base")}>{p.term}</span>
                         <span className="text-muted-foreground truncate">{p.hint || "— AI tự điền nghĩa"}</span>
                       </li>
                     ))}
@@ -263,7 +291,16 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                   </ul>
                 ) : (
                   <p className="text-muted-foreground mt-3 text-sm">
-                    Mỗi dòng một từ. Dạng <b>từ | nghĩa</b>, <b>từ - nghĩa</b>, <b>từ: nghĩa</b> hoặc chỉ có từ đều được.
+                    {lang === "zh" ? (
+                      <>
+                        Mỗi dòng một từ. Dạng <b className="font-han">汉字 | nghĩa</b>, <b className="font-han">汉字 pinyin nghĩa</b>,{" "}
+                        <b className="font-han">汉字：nghĩa</b> hoặc chỉ có chữ Hán đều được.
+                      </>
+                    ) : (
+                      <>
+                        Mỗi dòng một từ. Dạng <b>từ | nghĩa</b>, <b>từ - nghĩa</b>, <b>từ: nghĩa</b> hoặc chỉ có từ đều được.
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -297,7 +334,11 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
             <AnimatedShinyText className="mt-5 text-lg font-semibold">
               AI đang tra từ {Math.min(done + 1, rows.length)}/{rows.length}…
             </AnimatedShinyText>
-            <p className="text-muted-foreground mt-1 text-sm">Phiên âm, ví dụ, họ từ, đồng/trái nghĩa, collocation</p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {lang === "zh"
+                ? "Pinyin, Hán Việt, HSK, ví dụ, từ liên quan, cụm từ thường gặp"
+                : "Phiên âm, ví dụ, họ từ, đồng/trái nghĩa, collocation"}
+            </p>
             <Progress value={(done / Math.max(rows.length, 1)) * 100} className="mx-auto mt-6 h-2 max-w-md" />
             <div className="mt-6 flex max-h-48 flex-wrap justify-center gap-1.5 overflow-y-auto">
               {rows.map((r) => (
@@ -314,7 +355,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                   {r.status === "done" && <Check className="size-3" />}
                   {r.status === "loading" && <Spinner className="size-3" />}
                   {r.status === "error" && <X className="size-3" />}
-                  {r.input.term}
+                  <span className={cn(lang === "zh" && "font-han text-sm")}>{r.input.term}</span>
                 </span>
               ))}
             </div>
@@ -368,7 +409,7 @@ export function Importer({ folders, defaultFolderId }: { folders: Folder[]; defa
                   {row.status === "error" || !row.item ? (
                     <div className="flex items-center gap-3 px-4 py-3">
                       <X className="text-destructive size-4" />
-                      <span className="font-medium">{row.input.term}</span>
+                      <span className={cn("font-medium", lang === "zh" && "font-han")}>{row.input.term}</span>
                       <span className="text-destructive text-sm">{row.error}</span>
                       <Button variant="ghost" size="icon-sm" className="ml-auto" onClick={() => setRows((rs) => rs.filter((r) => r.key !== row.key))}>
                         <Trash2 />
@@ -436,7 +477,10 @@ function ReviewRow({
           <Input
             value={item.term}
             onChange={(e) => onChange({ term: e.target.value })}
-            className="font-display h-9 border-transparent bg-transparent px-2 text-lg font-semibold shadow-none hover:border-input focus-visible:border-input"
+            className={cn(
+              termFont(item.language),
+              "h-9 border-transparent bg-transparent px-2 text-lg font-semibold shadow-none hover:border-input focus-visible:border-input"
+            )}
             aria-label="Từ"
           />
         </div>
@@ -445,14 +489,21 @@ function ReviewRow({
             <PosBadge pos={item.part_of_speech} short className="h-5 px-2 text-[11px]" />
           </SelectTrigger>
           <SelectContent>
-            {PARTS_OF_SPEECH.map((p) => (
+            {partsOfSpeech(item.language).map((p) => (
               <SelectItem key={p} value={p}>
                 {posInfo(p).vi}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <span className="ipa text-muted-foreground hidden w-36 shrink-0 truncate text-sm md:inline">{item.ipa_uk}</span>
+        <span
+          className={cn(
+            "text-muted-foreground w-auto shrink-0 truncate text-sm md:w-36",
+            item.language === "zh" ? "pinyin" : "ipa hidden md:inline"
+          )}
+        >
+          {readingOf(item)}
+        </span>
         <Input
           value={item.meaning_vi}
           onChange={(e) => onChange({ meaning_vi: e.target.value })}
