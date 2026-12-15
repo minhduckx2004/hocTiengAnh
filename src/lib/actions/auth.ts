@@ -49,15 +49,18 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   })
 
   if (error) {
-    // Trigger allowlist chặn ở database → GoTrue báo "Database error saving new user"
-    if (error.status === 500 || /database error/i.test(error.message)) {
-      return { error: "Email này chưa được mời. Nhờ chủ web thêm email của bạn vào danh sách nhé." }
-    }
     if (error.code === "user_already_exists") {
       return { error: "Email này đã có tài khoản, hãy đăng nhập." }
     }
     if (error.code === "weak_password") {
       return { error: "Mật khẩu quá yếu, thử mật khẩu dài hơn." }
+    }
+    if (error.code === "over_email_send_rate_limit" || error.status === 429) {
+      return { error: "Có quá nhiều lượt đăng ký, thử lại sau ít phút nhé." }
+    }
+    if (error.status === 500) {
+      console.error("[signUp]", error.code, error.message)
+      return { error: "Không tạo được tài khoản lúc này, thử lại sau nhé." }
     }
     return { error: error.message }
   }

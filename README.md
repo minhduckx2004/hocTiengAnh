@@ -61,21 +61,12 @@ Seed local cho phép đăng ký bằng `test@lexi.local` và có sẵn 6 từ m�
    mật khẩu database.
 2. Mở **SQL Editor** → *New query* → dán toàn bộ nội dung file
    [supabase/migrations/20261215000000_init.sql](supabase/migrations/20261215000000_init.sql) → **Run**. Làm tiếp
-   như vậy với [supabase/migrations/20261215145418_add_chinese.sql](supabase/migrations/20261215145418_add_chinese.sql)
-   (thêm tiếng Trung). Hoặc chạy `npx supabase db push` nếu đã `supabase link`.
-3. Thêm email được phép đăng ký (vẫn trong SQL Editor):
-
-   ```sql
-   insert into public.allowed_emails (email) values
-     ('ban@gmail.com'),
-     ('nguoi-ban@gmail.com');
-   ```
-
-   Muốn mời thêm người sau này thì chạy lại lệnh `insert` này với email của họ.
-4. **Authentication → Sign In / Providers → Email**: tắt **Confirm email**. Danh sách email ở bước 3 đã chặn người
-   lạ, còn email xác nhận mặc định của Supabase bị giới hạn vài thư mỗi giờ nên dễ kẹt. Nếu muốn giữ xác nhận email,
-   hãy cấu hình SMTP riêng ở *Authentication → Emails*.
-5. **Project Settings → API Keys** (hoặc nút **Connect**): chép **Project URL** và **Publishable key**.
+   như vậy, theo thứ tự, với các file còn lại trong [supabase/migrations/](supabase/migrations/) (thêm tiếng Trung,
+   mở đăng ký cho mọi người). Hoặc chạy `npx supabase db push` nếu đã `supabase link`.
+3. **Authentication → Sign In / Providers → Email**: tắt **Confirm email** để đăng ký xong dùng được ngay. Email xác
+   nhận mặc định của Supabase bị giới hạn vài thư mỗi giờ nên dễ kẹt. Nếu muốn giữ xác nhận email, hãy cấu hình SMTP
+   riêng ở *Authentication → Emails*.
+4. **Project Settings → API Keys** (hoặc nút **Connect**): chép **Project URL** và **Publishable key**.
 
 ### Bước 2: Đưa code lên GitHub
 
@@ -129,14 +120,16 @@ App sẽ mở toàn màn hình như ứng dụng thường.
   không mất. Nếu dùng hằng ngày thì không gặp.
 - Supabase Free cho 500 MB database, đủ cho hàng trăm nghìn từ.
 - Vercel Hobby chỉ dành cho mục đích phi thương mại, phù hợp với việc tự học.
+- **Ai cũng đăng ký được**, và mỗi tài khoản được tra tối đa `AI_DAILY_WORD_LIMIT` từ bằng AI mỗi ngày (mặc định 300),
+  tính vào API key của bạn. Nên đặt giới hạn chi tiêu hằng tháng trong Claude Console (*Settings → Limits*) để
+  không bị bất ngờ nếu có người lạ dùng nhiều.
 - Sao lưu: menu tài khoản (góc dưới thanh bên) → **Xuất CSV (Excel / Anki)**.
 
 ## Gỡ lỗi nhanh
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| Đăng ký báo "Email này chưa được mời" | Email chưa có trong `allowed_emails` (xem bước 1.3). |
-| Đăng ký xong không vào được, bị đòi xác nhận email | Tắt **Confirm email** (bước 1.4). |
+| Đăng ký xong không vào được, bị đòi xác nhận email | Tắt **Confirm email** (bước 1.3). |
 | "Phân tích với AI" báo lỗi API key / hết credit | Kiểm tra `ANTHROPIC_API_KEY` trên Vercel và credit ở Claude Console, rồi **Redeploy**. Trong lúc chờ có thể bấm "Lưu nhanh, không dùng AI". |
 | Báo "đã dùng hết hạn mức … từ tra bằng AI" | Tăng `AI_DAILY_WORD_LIMIT` trên Vercel rồi Redeploy. |
 | Web báo lỗi kết nối database | Project Supabase đang bị tạm dừng. Vào dashboard bấm *Restore*. |

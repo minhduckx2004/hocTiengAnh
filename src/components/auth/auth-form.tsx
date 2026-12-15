@@ -27,7 +27,7 @@ export function AuthForm() {
         <p className="text-muted-foreground mt-2 text-sm">
           {mode === "signin"
             ? "Đăng nhập để tiếp tục hành trình từ vựng của bạn."
-            : "Chỉ email đã được mời mới đăng ký được."}
+            : "Chỉ cần email và mật khẩu, đăng ký xong dùng được ngay."}
         </p>
       </div>
 
