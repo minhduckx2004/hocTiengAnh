@@ -10,7 +10,7 @@ import { buildUserMessage, SYSTEM_PROMPT, SYSTEM_PROMPT_ZH } from "./prompt"
 export const ENRICH_MODEL = "claude-haiku-5-5"
 
 let client: Anthropic | null = null
-function getClient() {
+export function getClient() {
   // Đọc ANTHROPIC_API_KEY từ biến môi trường (chỉ có ở server)
   client ??= new Anthropic()
   return client
@@ -40,6 +40,23 @@ export async function enrichChineseWithClaude(items: Item[]): Promise<ZhEntry[]>
 }
 
 async function runParse<S extends z.ZodType>(system: string, items: Item[], schema: S): Promise<z.infer<S>> {
+  return parseWithClaude({ system, content: buildUserMessage(items), schema, tag: "enrich" })
+}
+
+/** Gọi Claude trả về JSON theo schema; lỗi được đổi sang EnrichError có thông báo tiếng Việt. */
+export async function parseWithClaude<S extends z.ZodType>({
+  system,
+  content,
+  schema,
+  maxTokens = 16000,
+  tag,
+}: {
+  system: string
+  content: string | Anthropic.ContentBlockParam[]
+  schema: S
+  maxTokens?: number
+  tag: string
+}): Promise<z.infer<S>> {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new EnrichError("Chưa cấu hình ANTHROPIC_API_KEY trên server.", 500)
   }
@@ -47,9 +64,9 @@ async function runParse<S extends z.ZodType>(system: string, items: Item[], sche
   try {
     const response = await getClient().messages.parse({
       model: ENRICH_MODEL,
-      max_tokens: 16000,
+      max_tokens: maxTokens,
       system,
-      messages: [{ role: "user", content: buildUserMessage(items) }],
+      messages: [{ role: "user", content }],
       output_config: {
         effort: "low",
         format: zodOutputFormat(schema),
@@ -57,10 +74,10 @@ async function runParse<S extends z.ZodType>(system: string, items: Item[], sche
     })
 
     if (response.stop_reason === "refusal") {
-      throw new EnrichError("AI từ chối xử lý nhóm từ này. Thử bỏ bớt từ nhạy cảm rồi tra lại.", 422)
+      throw new EnrichError("AI từ chối xử lý nội dung này. Thử bỏ bớt phần nhạy cảm rồi gửi lại.", 422)
     }
     if (response.stop_reason === "max_tokens") {
-      throw new EnrichError("Kết quả quá dài. Hãy thử tra ít từ hơn mỗi lần.", 422)
+      throw new EnrichError("Kết quả quá dài. Hãy thử lại với ít nội dung hơn.", 422)
     }
     if (!response.parsed_output) {
       throw new EnrichError("AI trả về dữ liệu không hợp lệ, hãy thử lại.", 502)
@@ -78,15 +95,15 @@ async function runParse<S extends z.ZodType>(system: string, items: Item[], sche
       throw new EnrichError("AI đang quá tải hoặc hết hạn mức, thử lại sau ít phút.", 429)
     }
     if (error instanceof Anthropic.BadRequestError) {
-      // Thường do hết credit hoặc request sai — ghi log để chủ web kiểm tra
-      console.error("[enrich] bad request:", error.message)
-      throw new EnrichError("Yêu cầu tới AI bị từ chối (có thể tài khoản hết credit).", 502)
+      // Thường do hết credit, file hỏng hoặc request sai — ghi log để chủ web kiểm tra
+      console.error(`[${tag}] bad request:`, error.message)
+      throw new EnrichError("Yêu cầu tới AI bị từ chối (file không đọc được hoặc tài khoản hết credit).", 502)
     }
     if (error instanceof Anthropic.APIError) {
-      console.error("[enrich] API error", error.status, error.message)
+      console.error(`[${tag}] API error`, error.status, error.message)
       throw new EnrichError("Không gọi được AI, thử lại sau.", 502)
     }
-    console.error("[enrich] unexpected", error)
-    throw new EnrichError("Có lỗi khi tra từ, thử lại sau.", 500)
+    console.error(`[${tag}] unexpected`, error)
+    throw new EnrichError("Có lỗi khi gọi AI, thử lại sau.", 500)
   }
 }

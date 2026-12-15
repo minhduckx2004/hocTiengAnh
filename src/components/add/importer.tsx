@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ClipboardPaste,
   Database,
+  FileText,
   FolderPlus,
   RotateCcw,
   Save,
@@ -21,6 +22,7 @@ import { useRouter } from "next/navigation"
 import { useMemo, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 
+import { FileExtractor, type Extraction } from "@/components/add/file-extractor"
 import { FolderDialog } from "@/components/folders/folder-dialog"
 import { AnimatedShinyText } from "@/components/ui/animated-shiny-text"
 import { Badge } from "@/components/ui/badge"
@@ -30,12 +32,15 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ShimmerButton } from "@/components/ui/shimmer-button"
 import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { PosBadge } from "@/components/word/pos-badge"
 import { WordBody } from "@/components/word/word-detail"
+import { createFolder } from "@/lib/actions/folders"
 import { saveWords } from "@/lib/actions/words"
 import { readingOf, termFont } from "@/lib/lang"
 import { parsePaste } from "@/lib/parse-paste"
+import { normalize } from "@/lib/text"
 import { partsOfSpeech, type EnrichedItem, type Folder, type Lang, type ParsedItem, type WordContent } from "@/lib/types"
 import { posInfo } from "@/lib/ui"
 import { cn } from "@/lib/utils"
@@ -109,14 +114,21 @@ export function Importer({
   folders,
   defaultFolderId,
   lang = "en",
+  defaultMode = "paste",
 }: {
   folders: Folder[]
   defaultFolderId: string | null
   lang?: Lang
+  defaultMode?: "paste" | "file"
 }) {
   const router = useRouter()
   const [stage, setStage] = useState<"input" | "processing" | "review">("input")
+  const [mode, setMode] = useState(defaultMode)
   const [text, setText] = useState("")
+  // Từ khoá lọc từ file: nhớ câu gốc để lưu thành ghi chú của từ
+  const [source, setSource] = useState<Omit<Extraction, "items"> | null>(null)
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [creatingTopic, startCreatingTopic] = useTransition()
   const [folderId, setFolderId] = useState<string | null>(defaultFolderId)
   const [rows, setRows] = useState<Row[]>([])
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -191,10 +203,42 @@ export function Importer({
     void runBatches(failed)
   }
 
+  function withNote(content: WordContent, inputTerm: string) {
+    const note = notes[normalize(inputTerm)]
+    return note ? { ...content, personal_note: note } : content
+  }
+
+  function onExtracted(result: Extraction) {
+    const lines = result.items.map((it) => `${it.term}\t${it.hint}`).join("\n")
+    setText((t) => (t.trim() ? `${t.trimEnd()}\n${lines}` : lines))
+    setNotes((n) => {
+      const next = { ...n }
+      for (const it of result.items) {
+        if (it.context) next[normalize(it.term)] = `Trong “${result.fileName}”: ${it.context}`.slice(0, 1000)
+      }
+      return next
+    })
+    setSource({ fileName: result.fileName, topic: result.topic, skipped: result.skipped })
+    setMode("paste")
+    toast.success(`Đã lọc ${result.items.length} từ khoá từ “${result.fileName}”`, {
+      description: result.skipped ? `Bỏ qua ${result.skipped} từ bạn đã có trong sổ.` : undefined,
+    })
+  }
+
+  function createTopicFolder() {
+    if (!source?.topic) return
+    startCreatingTopic(async () => {
+      const res = await createFolder({ name: source.topic.slice(0, 60), emoji: "📝", color: "violet" })
+      if (!res.ok) return void toast.error(res.error)
+      setFolderId(res.data!.id)
+      toast.success(`Đã tạo kho “${source.topic}”`)
+    })
+  }
+
   function save(withoutAi = false) {
     const items: WordContent[] = withoutAi
-      ? parsed.map((input) => minimalContent(input, lang))
-      : okRows.map((r) => toContent(r.item!))
+      ? parsed.map((input) => withNote(minimalContent(input, lang), input.term))
+      : okRows.map((r) => withNote(toContent(r.item!), r.input.term))
     if (!items.length) return
     startSaving(async () => {
       const res = await saveWords(folderId, items)
@@ -240,82 +284,119 @@ export function Importer({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="grid gap-6 lg:grid-cols-[1.5fr_1fr]"
+            className="space-y-4"
           >
-            <div className="bg-card rounded-3xl border p-2 shadow-sm">
-              <div className="flex items-center justify-between px-4 pt-3 pb-2">
-                <span className="text-muted-foreground flex items-center gap-2 text-sm">
-                  <ClipboardPaste className="size-4" /> Dán bảng từ vựng vào đây
-                </span>
-                {!text && (
-                  <Button variant="ghost" size="xs" onClick={() => setText(lang === "zh" ? SAMPLE_ZH : SAMPLE)}>
-                    Dùng thử ví dụ
-                  </Button>
-                )}
-                {text && (
-                  <Button variant="ghost" size="xs" onClick={() => setText("")}>
-                    <X /> Xoá
-                  </Button>
-                )}
-              </div>
-              <Textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                autoFocus
-                placeholder={PLACEHOLDER[lang]}
-                lang={lang === "zh" ? "zh-CN" : "en"}
-                className="min-h-60 resize-y rounded-2xl border-0 bg-transparent px-4 py-3 font-mono text-base leading-7 shadow-none focus-visible:ring-0 sm:min-h-[340px] sm:text-[15px]"
-              />
-            </div>
-
-            <div className="space-y-4">
-              <div className="bg-card space-y-3 rounded-3xl border p-5">
-                <p className="text-sm font-medium">Lưu vào folder</p>
-                {folderPicker}
-              </div>
-
-              <div className="bg-card rounded-3xl border p-5">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">Nhận diện được</p>
-                  <span className="text-2xl font-semibold">{parsed.length} từ</span>
-                </div>
-                {parsed.length > 0 ? (
-                  <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1 text-sm">
-                    {parsed.slice(0, 50).map((p) => (
-                      <li key={p.term} className="bg-muted/50 flex items-baseline gap-2 rounded-lg px-3 py-1.5">
-                        <span className={cn("font-medium", lang === "zh" && "font-han text-base")}>{p.term}</span>
-                        <span className="text-muted-foreground truncate">{p.hint || "— AI tự điền nghĩa"}</span>
-                      </li>
-                    ))}
-                    {parsed.length > 50 && <li className="text-muted-foreground px-3 text-xs">…và {parsed.length - 50} từ nữa</li>}
-                  </ul>
-                ) : (
-                  <p className="text-muted-foreground mt-3 text-sm">
-                    {lang === "zh" ? (
-                      <>
-                        Mỗi dòng một từ. Dạng <b className="font-han">汉字 | nghĩa</b>, <b className="font-han">汉字 pinyin nghĩa</b>,{" "}
-                        <b className="font-han">汉字：nghĩa</b> hoặc chỉ có chữ Hán đều được.
-                      </>
-                    ) : (
-                      <>
-                        Mỗi dòng một từ. Dạng <b>từ | nghĩa</b>, <b>từ - nghĩa</b>, <b>từ: nghĩa</b> hoặc chỉ có từ đều được.
-                      </>
+            <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
+              <TabsList className="w-full sm:w-auto">
+                <TabsTrigger value="paste" className="flex-1 sm:px-5">
+                  <ClipboardPaste /> Dán bảng từ
+                </TabsTrigger>
+                <TabsTrigger value="file" className="flex-1 sm:px-5">
+                  <FileText /> Từ file / đề thi
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+              {mode === "file" ? (
+                <FileExtractor lang={lang} onExtracted={onExtracted} />
+              ) : (
+                <div className="bg-card rounded-3xl border p-2 shadow-sm">
+                  {source && (
+                    <div className="bg-primary/5 m-2 mb-1 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3 text-sm">
+                      <FileText className="text-primary size-4 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        Từ khoá lọc từ <b className="break-all">“{source.fileName}”</b>. Xoá bớt dòng không cần rồi bấm phân tích.
+                      </span>
+                      {source.topic && !folderId && (
+                        <Button size="xs" variant="outline" disabled={creatingTopic} onClick={createTopicFolder}>
+                          {creatingTopic ? <Spinner /> : <FolderPlus />} Lưu vào kho mới “{source.topic}”
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between px-4 pt-3 pb-2">
+                    <span className="text-muted-foreground flex items-center gap-2 text-sm">
+                      <ClipboardPaste className="size-4" /> Dán bảng từ vựng vào đây
+                    </span>
+                    {!text && (
+                      <Button variant="ghost" size="xs" onClick={() => setText(lang === "zh" ? SAMPLE_ZH : SAMPLE)}>
+                        Dùng thử ví dụ
+                      </Button>
                     )}
-                  </p>
-                )}
-              </div>
+                    {text && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setText("")
+                          setSource(null)
+                          setNotes({})
+                        }}
+                      >
+                        <X /> Xoá
+                      </Button>
+                    )}
+                  </div>
+                  <Textarea
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    autoFocus
+                    placeholder={PLACEHOLDER[lang]}
+                    lang={lang === "zh" ? "zh-CN" : "en"}
+                    className="min-h-60 resize-y rounded-2xl border-0 bg-transparent px-4 py-3 font-mono text-base leading-7 shadow-none focus-visible:ring-0 sm:min-h-[340px] sm:text-[15px]"
+                  />
+                </div>
+              )}
 
-              <ShimmerButton
-                onClick={start}
-                disabled={!parsed.length}
-                className="h-12 w-full text-base font-semibold disabled:opacity-50"
-                background="linear-gradient(120deg, oklch(0.54 0.22 287), oklch(0.6 0.24 330))"
-              >
-                <Wand2 className="mr-2 size-4" /> Phân tích {parsed.length > 0 ? `${parsed.length} từ` : ""} với AI
-              </ShimmerButton>
-              <Button variant="ghost" className="w-full" disabled={!parsed.length || saving} onClick={() => save(true)}>
-                {saving ? <Spinner /> : <Save />} Lưu nhanh, không dùng AI
-              </Button>
+              <div className="space-y-4">
+                <div className="bg-card space-y-3 rounded-3xl border p-5">
+                  <p className="text-sm font-medium">Lưu vào folder</p>
+                  {folderPicker}
+                </div>
+
+                <div className="bg-card rounded-3xl border p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">Nhận diện được</p>
+                    <span className="text-2xl font-semibold">{parsed.length} từ</span>
+                  </div>
+                  {parsed.length > 0 ? (
+                    <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1 text-sm">
+                      {parsed.slice(0, 50).map((p) => (
+                        <li key={p.term} className="bg-muted/50 flex items-baseline gap-2 rounded-lg px-3 py-1.5">
+                          <span className={cn("font-medium", lang === "zh" && "font-han text-base")}>{p.term}</span>
+                          <span className="text-muted-foreground truncate">{p.hint || "— AI tự điền nghĩa"}</span>
+                        </li>
+                      ))}
+                      {parsed.length > 50 && <li className="text-muted-foreground px-3 text-xs">…và {parsed.length - 50} từ nữa</li>}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground mt-3 text-sm">
+                      {lang === "zh" ? (
+                        <>
+                          Mỗi dòng một từ. Dạng <b className="font-han">汉字 | nghĩa</b>, <b className="font-han">汉字 pinyin nghĩa</b>,{" "}
+                          <b className="font-han">汉字：nghĩa</b> hoặc chỉ có chữ Hán đều được.
+                        </>
+                      ) : (
+                        <>
+                          Mỗi dòng một từ. Dạng <b>từ | nghĩa</b>, <b>từ - nghĩa</b>, <b>từ: nghĩa</b> hoặc chỉ có từ đều được.
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                <ShimmerButton
+                  onClick={start}
+                  disabled={!parsed.length}
+                  className="h-12 w-full text-base font-semibold disabled:opacity-50"
+                  background="linear-gradient(120deg, oklch(0.54 0.22 287), oklch(0.6 0.24 330))"
+                >
+                  <Wand2 className="mr-2 size-4" /> Phân tích {parsed.length > 0 ? `${parsed.length} từ` : ""} với AI
+                </ShimmerButton>
+                <Button variant="ghost" className="w-full" disabled={!parsed.length || saving} onClick={() => save(true)}>
+                  {saving ? <Spinner /> : <Save />} Lưu nhanh, không dùng AI
+                </Button>
+              </div>
             </div>
           </motion.div>
         )}

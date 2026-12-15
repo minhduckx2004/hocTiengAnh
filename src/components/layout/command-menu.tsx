@@ -1,6 +1,6 @@
 "use client"
 
-import { BookMarked, Flame, GalleryVerticalEnd, LayoutDashboard, Moon, Sparkles, Sun, Target } from "lucide-react"
+import { BookMarked, Flame, GalleryVerticalEnd, LayoutDashboard, Library, Moon, Sparkles, Sun, Target } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
@@ -19,6 +19,7 @@ const ACTIONS = [
   { label: "Ôn flashcard", href: "/flashcards", icon: GalleryVerticalEnd },
   { label: "Làm quiz", href: "/quiz", icon: Target },
   { label: "Thư viện từ", href: "/library", icon: BookMarked },
+  { label: "Kho từ vựng", href: "/decks", icon: Library },
   { label: "Từ khó", href: "/library?filter=hard", icon: Flame },
   { label: "Tổng quan", href: "/", icon: LayoutDashboard },
 ]

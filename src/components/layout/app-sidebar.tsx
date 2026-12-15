@@ -2,6 +2,7 @@
 
 import {
   BookMarked,
+  Library,
   ChevronRight,
   Download,
   Flame,
@@ -58,6 +59,7 @@ const NAV = [
   { href: "/flashcards", label: "Ôn flashcard", icon: GalleryVerticalEnd },
   { href: "/quiz", label: "Quiz", icon: Target },
   { href: "/library", label: "Thư viện từ", icon: BookMarked },
+  { href: "/decks", label: "Kho từ vựng", icon: Library },
 ]
 
 export function AppSidebar({

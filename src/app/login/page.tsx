@@ -61,7 +61,7 @@ export default function LoginPage() {
         <div className="flex flex-1 items-center justify-center py-10">
           <AuthForm />
         </div>
-        <p className="text-muted-foreground text-center text-xs">Lexi · tự học tiếng Anh, tiếng Trung nhẹ nhàng hơn</p>
+        <p className="text-muted-foreground text-center text-xs">MDUC04 · tự học tiếng Anh, tiếng Trung nhẹ nhàng hơn</p>
       </section>
     </main>
   )

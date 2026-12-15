@@ -53,12 +53,15 @@ const WordContentSchema = z.object({
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string }
 
+// Khi lưu có thể kèm ghi chú (vd. câu gốc trong đề mà từ được lọc ra)
+const SaveItemSchema = WordContentSchema.extend({ personal_note: z.string().max(1000).optional() })
+
 export async function saveWords(
   folderId: string | null,
-  items: z.input<typeof WordContentSchema>[]
+  items: z.input<typeof SaveItemSchema>[]
 ): Promise<Result<{ count: number }>> {
   await getUser()
-  const parsed = z.array(WordContentSchema).min(1).max(500).safeParse(items)
+  const parsed = z.array(SaveItemSchema).min(1).max(500).safeParse(items)
   if (!parsed.success) return { ok: false, error: "Có dòng dữ liệu không hợp lệ, kiểm tra lại nhé." }
 
   const supabase = await createClient()

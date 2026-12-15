@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next"
 /** Cho phép "Thêm vào màn hình chính" trên điện thoại — mở lên như một app riêng. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lexi — Sổ từ vựng thông minh",
-    short_name: "Lexi",
+    name: "MDUC04 — Sổ từ vựng thông minh",
+    short_name: "MDUC04",
     description: "Lưu từ vựng theo chủ đề, ôn bằng flashcard và quiz.",
     lang: "vi",
     start_url: "/",

@@ -6,6 +6,7 @@ import { cache } from "react"
 
 import { LANG_COOKIE, parseLang } from "@/lib/lang"
 import { createClient } from "@/lib/supabase/server"
+import { normalize } from "@/lib/text"
 import type { Folder, FolderWithCount, Lang, Word } from "@/lib/types"
 
 /** Lấy user hiện tại (đã xác thực JWT). Chưa đăng nhập → chuyển về /login. */
@@ -212,3 +213,24 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     week,
   }
 }
+
+/** Các từ (đã chuẩn hoá) user đã có trong sổ của một ngôn ngữ — để đánh dấu "đã có". */
+export const getKnownTerms = cache(async (lang: Lang) => {
+  await getUser()
+  const supabase = await createClient()
+  const known = new Set<string>()
+  // API trả tối đa 1000 dòng mỗi lần nên đọc theo trang
+  const PAGE = 1000
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("words")
+      .select("term")
+      .eq("language", lang)
+      .order("id")
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    for (const w of data ?? []) known.add(normalize(w.term as string))
+    if (!data || data.length < PAGE) break
+  }
+  return known
+})

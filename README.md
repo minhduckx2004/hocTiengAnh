@@ -1,4 +1,4 @@
-# Lexi — sổ từ vựng tiếng Anh & tiếng Trung
+# MDUC04 — sổ từ vựng tiếng Anh & tiếng Trung
 
 Dán bảng từ vựng → AI (Claude Haiku) điền loại từ, phiên âm UK/US, nghĩa Việt + định nghĩa Anh, ví dụ, họ từ,
 đồng/trái nghĩa, collocation → ôn bằng flashcard (lặp lại ngắt quãng FSRS) và quiz 3 dạng. Dùng tốt trên điện thoại
@@ -73,7 +73,7 @@ Seed local cho phép đăng ký bằng `test@lexi.local` và có sẵn 6 từ m�
 ```bash
 git init
 git add .
-git commit -m "Lexi"
+git commit -m "MDUC04"
 # tạo repo trống trên github.com, rồi:
 git remote add origin https://github.com/<tên-bạn>/<tên-repo>.git
 git push -u origin main

@@ -22,7 +22,7 @@ export function Logo({ className, showTagline = false }: { className?: string; s
     <span className={cn("flex items-center gap-2.5", className)}>
       <LogoMark />
       <span className="flex flex-col leading-none">
-        <span className="font-display text-xl font-semibold tracking-tight">Lexi</span>
+        <span className="font-display text-xl font-semibold tracking-tight">MDUC04</span>
         {showTagline && <span className="text-muted-foreground mt-1 text-[11px]">sổ từ vựng thông minh</span>}
       </span>
     </span>

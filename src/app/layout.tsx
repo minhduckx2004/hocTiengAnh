@@ -32,12 +32,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Lexi — Sổ từ vựng thông minh",
-    template: "%s · Lexi",
+    default: "MDUC04 — Sổ từ vựng thông minh",
+    template: "%s · MDUC04",
   },
   description: "Lưu từ vựng theo chủ đề, AI tự điền phiên âm, nghĩa, ví dụ, collocation. Ôn bằng flashcard và quiz.",
-  applicationName: "Lexi",
-  appleWebApp: { capable: true, title: "Lexi", statusBarStyle: "default" },
+  applicationName: "MDUC04",
+  appleWebApp: { capable: true, title: "MDUC04", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 }
 
