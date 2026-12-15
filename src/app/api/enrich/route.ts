@@ -9,7 +9,10 @@ import type { EnrichedItem, Lang, WordContent } from "@/lib/types"
 
 export const maxDuration = 60
 
-const DAILY_LIMIT = Number(process.env.AI_DAILY_WORD_LIMIT ?? 300)
+// Số từ mỗi người được tra bằng AI mỗi ngày. Để trống hoặc 0 = không giới hạn
+// (vẫn ghi số từ đã tra vào bảng ai_usage để theo dõi chi phí).
+const LIMIT_SETTING = Number(process.env.AI_DAILY_WORD_LIMIT || 0)
+const DAILY_LIMIT = LIMIT_SETTING > 0 ? LIMIT_SETTING : 2_147_483_647
 
 /** Trường riêng của tiếng Trung — để trống với từ tiếng Anh. */
 const NO_ZH = { pinyin: "", han_viet: "", traditional: "", measure_word: "", hsk: null }

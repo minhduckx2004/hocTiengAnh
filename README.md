@@ -33,7 +33,7 @@ npm run dev                 # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | "Publishable key" từ `npx supabase status` |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` |
 | `ANTHROPIC_API_KEY` | key Claude của bạn (để trống thì vẫn dùng được, chỉ không tra từ mới bằng AI) |
-| `AI_DAILY_WORD_LIMIT` | `300` |
+| `AI_DAILY_WORD_LIMIT` | để trống (không giới hạn) |
 
 Seed local cho phép đăng ký bằng `test@lexi.local` và có sẵn 6 từ mẫu trong kho chung, nên nút
 **"Dùng thử ví dụ" → "Phân tích"** chạy được mà không cần API key.
@@ -90,7 +90,7 @@ git push -u origin main
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key ở bước 1 |
    | `NEXT_PUBLIC_SITE_URL` | địa chỉ Vercel, ví dụ `https://lexi-abc.vercel.app` (chưa biết thì điền tạm, deploy xong sửa lại rồi Redeploy) |
    | `ANTHROPIC_API_KEY` | key Claude |
-   | `AI_DAILY_WORD_LIMIT` | `300` (số từ mỗi người được tra bằng AI mỗi ngày) |
+   | `AI_DAILY_WORD_LIMIT` | không bắt buộc: số từ mỗi người được tra bằng AI mỗi ngày (bỏ trống = không giới hạn) |
 
 3. Bấm **Deploy**.
 
@@ -120,9 +120,11 @@ App sẽ mở toàn màn hình như ứng dụng thường.
   không mất. Nếu dùng hằng ngày thì không gặp.
 - Supabase Free cho 500 MB database, đủ cho hàng trăm nghìn từ.
 - Vercel Hobby chỉ dành cho mục đích phi thương mại, phù hợp với việc tự học.
-- **Ai cũng đăng ký được**, và mỗi tài khoản được tra tối đa `AI_DAILY_WORD_LIMIT` từ bằng AI mỗi ngày (mặc định 300),
-  tính vào API key của bạn. Nên đặt giới hạn chi tiêu hằng tháng trong Claude Console (*Settings → Limits*) để
-  không bị bất ngờ nếu có người lạ dùng nhiều.
+- **Ai cũng đăng ký được** và mặc định không giới hạn số từ tra bằng AI; mọi lượt tra tính vào API key của bạn
+  (khoảng **$0,34 / 1000 từ tiếng Anh**, **$0,44 / 1000 từ tiếng Trung** với Claude Haiku 5.5; từ đã có trong kho chung
+  thì miễn phí). Nên đặt giới hạn chi tiêu hằng tháng trong Claude Console (*Settings → Limits*). Muốn giới hạn lại thì
+  đặt `AI_DAILY_WORD_LIMIT` trên Vercel rồi Redeploy. Xem số từ đã tra mỗi ngày trong SQL Editor:
+  `select day, sum(words) from ai_usage group by day order by day desc;`
 - Sao lưu: menu tài khoản (góc dưới thanh bên) → **Xuất CSV (Excel / Anki)**.
 
 ## Gỡ lỗi nhanh
@@ -131,5 +133,5 @@ App sẽ mở toàn màn hình như ứng dụng thường.
 | --- | --- |
 | Đăng ký xong không vào được, bị đòi xác nhận email | Tắt **Confirm email** (bước 1.3). |
 | "Phân tích với AI" báo lỗi API key / hết credit | Kiểm tra `ANTHROPIC_API_KEY` trên Vercel và credit ở Claude Console, rồi **Redeploy**. Trong lúc chờ có thể bấm "Lưu nhanh, không dùng AI". |
-| Báo "đã dùng hết hạn mức … từ tra bằng AI" | Tăng `AI_DAILY_WORD_LIMIT` trên Vercel rồi Redeploy. |
+| Báo "đã dùng hết hạn mức … từ tra bằng AI" | Tăng hoặc xoá `AI_DAILY_WORD_LIMIT` trên Vercel rồi Redeploy. |
 | Web báo lỗi kết nối database | Project Supabase đang bị tạm dừng. Vào dashboard bấm *Restore*. |
