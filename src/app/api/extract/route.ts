@@ -1,10 +1,14 @@
+import type Anthropic from "@anthropic-ai/sdk"
 import { NextResponse } from "next/server"
 
 import { getKnownTerms } from "@/lib/data"
 import { EnrichError } from "@/lib/enrich/claude"
-import { extractKeywords, MAX_FILE_BYTES } from "@/lib/extract"
+import { extractKeywords, extractKeywordsFrom, MAX_FILE_BYTES } from "@/lib/extract"
 import { parseLang } from "@/lib/lang"
+import type { Lang } from "@/lib/types"
 import { createClient } from "@/lib/supabase/server"
+import { getChapter, getSource } from "@/lib/teacher/data"
+import { chapterPdf, chapterText } from "@/lib/teacher/source"
 import { hasHan, normalize } from "@/lib/text"
 
 export const maxDuration = 60
@@ -25,10 +29,12 @@ export async function POST(request: Request) {
 
   const form = await request.formData().catch(() => null)
   const file = form?.get("file")
-  if (!form || !(file instanceof File) || file.size === 0) {
+  const chapterId = form?.get("chapter")
+  const fromChapter = typeof chapterId === "string" && chapterId.length > 0
+  if (!form || (!fromChapter && (!(file instanceof File) || file.size === 0))) {
     return NextResponse.json({ error: "Chưa chọn file." }, { status: 400 })
   }
-  if (file.size > MAX_FILE_BYTES) {
+  if (file instanceof File && file.size > MAX_FILE_BYTES) {
     return NextResponse.json({ error: "File lớn quá (tối đa 4 MB). Thử tách nhỏ hoặc nén PDF lại nhé." }, { status: 413 })
   }
   const language = parseLang(form.get("language"))
@@ -36,7 +42,8 @@ export async function POST(request: Request) {
   const count = COUNTS.includes(asked) ? asked : 20
 
   try {
-    const [out, known] = await Promise.all([extractKeywords(file, language, count), getKnownTerms(language)])
+    const extract = fromChapter ? extractFromChapter(chapterId, language, count) : extractKeywords(file as File, language, count)
+    const [out, known] = await Promise.all([extract, getKnownTerms(language)])
     const seen = new Set<string>()
     const items: { term: string; hint: string; context: string }[] = []
     let skipped = 0
@@ -62,4 +69,20 @@ export async function POST(request: Request) {
     console.error("[extract]", error)
     return NextResponse.json({ error: "Không lọc được từ khoá, thử lại sau." }, { status: 500 })
   }
+}
+
+/** Lọc từ khoá trên nội dung một chương của Giáo viên AI (RLS: chỉ chương của chính người dùng). */
+async function extractFromChapter(chapterId: string, language: Lang, count: number) {
+  const chapter = await getChapter(chapterId)
+  const source = chapter ? await getSource(chapter.document_id) : null
+  if (!chapter || !source) throw new EnrichError("Không tìm thấy chương này.", 404)
+  const text = chapterText(source, chapter)
+  const block: Anthropic.ContentBlockParam =
+    text !== null
+      ? { type: "document", source: { type: "text", media_type: "text/plain", data: text || " " } }
+      : {
+          type: "document",
+          source: { type: "base64", media_type: "application/pdf", data: await chapterPdf(source.pdf_base64 ?? "", chapter) },
+        }
+  return extractKeywordsFrom([block], chapter.title, language, count)
 }

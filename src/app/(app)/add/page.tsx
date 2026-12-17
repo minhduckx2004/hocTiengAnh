@@ -1,19 +1,32 @@
 import type { Metadata } from "next"
 
 import { Importer } from "@/components/add/importer"
+import { LangSync } from "@/components/layout/lang-switch"
 import { AuroraText } from "@/components/ui/aurora-text"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { getFolders, getLang } from "@/lib/data"
+import { getChapter, getTeacherDocument } from "@/lib/teacher/data"
 
 export const metadata: Metadata = { title: "Thêm từ mới" }
 
 export default async function AddPage({ searchParams }: PageProps<"/add">) {
-  const [{ folder, mode }, folders, lang] = await Promise.all([searchParams, getFolders(), getLang()])
+  const [{ folder, mode, chapter: chapterId }, cookieLang] = await Promise.all([searchParams, getLang()])
+
+  // "Thêm từ khoá chương này vào sổ" từ Giáo viên AI: lọc từ khoá ngay trên nội dung chương
+  const chapterRow = typeof chapterId === "string" ? await getChapter(chapterId) : null
+  const doc = chapterRow ? await getTeacherDocument(chapterRow.document_id) : null
+  const chapter =
+    chapterRow && doc ? { id: chapterRow.id, title: chapterRow.title, documentTitle: doc.document.title } : null
+  const docLang = doc?.document.doc_language
+  const lang = chapter && (docLang === "en" || docLang === "zh") ? docLang : cookieLang
+
+  const folders = await getFolders(lang)
   const defaultFolderId = typeof folder === "string" && folders.some((f) => f.id === folder) ? folder : null
-  const defaultMode = mode === "file" ? "file" : "paste"
+  const defaultMode = mode === "file" || chapter ? "file" : "paste"
 
   return (
     <div className="space-y-5 sm:space-y-8">
+      {lang !== cookieLang && <LangSync lang={lang} />}
       <BlurFade>
         <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-5xl">
           Thêm từ, để{" "}
@@ -34,11 +47,12 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
         )}
       </BlurFade>
       <Importer
-        key={`${lang}|${defaultFolderId}|${defaultMode}`}
+        key={`${lang}|${defaultFolderId}|${defaultMode}|${chapter?.id ?? ""}`}
         folders={folders}
         defaultFolderId={defaultFolderId}
         lang={lang}
         defaultMode={defaultMode}
+        chapter={chapter}
       />
     </div>
   )

@@ -2,10 +2,9 @@
 
 import { revalidatePath } from "next/cache"
 
-import { getKnownTerms, getUser } from "@/lib/data"
-import { getDeck } from "@/lib/decks"
+import { getUser } from "@/lib/data"
+import { getDeck, getDeckWord, getDeckWords, knownInDeck } from "@/lib/decks"
 import { createClient } from "@/lib/supabase/server"
-import { normalize } from "@/lib/text"
 import type { WordContent } from "@/lib/types"
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string }
@@ -51,9 +50,10 @@ export async function addDeck(
   const deck = await getDeck(slug)
   if (!deck) return { ok: false, error: "Không tìm thấy kho từ này." }
 
-  const known = await getKnownTerms(deck.language).catch(() => null)
+  const words = await getDeckWords(deck)
+  const known = await knownInDeck(deck, words).catch(() => null)
   if (!known) return { ok: false, error: "Không đọc được sổ từ." }
-  const missing = deck.words.filter((w) => !known.has(normalize(w.term)))
+  const missing = words.filter((_, i) => !known[i])
   const fresh = count > 0 ? missing.slice(0, count) : missing
 
   const supabase = await createClient()
@@ -79,16 +79,26 @@ export async function addDeck(
     folderId = folder.id as string
   }
 
-  if (fresh.length) {
+  // Chia nhỏ để mỗi request không quá nặng (kho HSK có hơn 1000 từ)
+  for (let i = 0; i < fresh.length; i += 200) {
     const { error } = await supabase
       .from("words")
-      .insert(fresh.map((w) => ({ ...pickContent({ ...w, language: deck.language }), folder_id: folderId })))
+      .insert(fresh.slice(i, i + 200).map((w) => ({ ...pickContent({ ...w, language: deck.language }), folder_id: folderId })))
     if (error) {
       console.error("[addDeck]", error)
-      return { ok: false, error: "Không thêm được từ vào sổ." }
+      revalidatePath("/", "layout")
+      return { ok: false, error: i ? `Mới thêm được ${i} từ, phần còn lại bị lỗi. Bấm thêm lần nữa nhé.` : "Không thêm được từ vào sổ." }
     }
   }
 
   revalidatePath("/", "layout")
   return { ok: true, data: { folderId, added: fresh.length, remaining: missing.length - fresh.length } }
+}
+
+/** Chi tiết một từ trong kho (danh sách chỉ gửi bản rút gọn). */
+export async function loadDeckWord(slug: string, position: number): Promise<Result<WordContent>> {
+  await getUser()
+  if (!Number.isInteger(position) || position < 0) return { ok: false, error: "Từ không hợp lệ." }
+  const word = await getDeckWord(slug, position).catch(() => null)
+  return word ? { ok: true, data: word } : { ok: false, error: "Không tải được chi tiết từ này." }
 }

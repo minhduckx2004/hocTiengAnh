@@ -7,6 +7,7 @@ import {
   Download,
   Flame,
   GalleryVerticalEnd,
+  GraduationCap,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -60,6 +61,7 @@ const NAV = [
   { href: "/quiz", label: "Quiz", icon: Target },
   { href: "/library", label: "Thư viện từ", icon: BookMarked },
   { href: "/decks", label: "Kho từ vựng", icon: Library },
+  { href: "/teacher", label: "Giáo viên AI", icon: GraduationCap },
 ]
 
 export function AppSidebar({

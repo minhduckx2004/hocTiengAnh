@@ -45,3 +45,6 @@ next-env.d.ts
 /supabase/.branches
 /supabase/.temp
 /supabase/.env
+
+# Dữ liệu tạm của scripts/hsk
+.hsk-cache/

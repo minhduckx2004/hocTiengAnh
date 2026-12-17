@@ -1,6 +1,6 @@
 "use client"
 
-import { FileText, FileUp, Sparkles, X } from "lucide-react"
+import { FileText, FileUp, GraduationCap, Sparkles, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -26,10 +26,23 @@ function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** Tải đề thi / tài liệu lên để AI lọc ra từ khoá đáng học. */
-export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: (result: Extraction) => void }) {
+/** Một chương của Giáo viên AI dùng làm nguồn lọc từ khoá thay cho file. */
+export type ChapterSource = { id: string; title: string; documentTitle: string }
+
+/** Tải đề thi / tài liệu lên (hoặc lấy một chương đang học) để AI lọc ra từ khoá đáng học. */
+export function FileExtractor({
+  lang,
+  onExtracted,
+  chapter: initialChapter = null,
+}: {
+  lang: Lang
+  onExtracted: (result: Extraction) => void
+  chapter?: ChapterSource | null
+}) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [chapter, setChapter] = useState(initialChapter)
+  const sourceName = chapter ? chapter.title : file?.name
   const [count, setCount] = useState("20")
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -38,14 +51,16 @@ export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: 
     if (!f) return
     if (f.size > MAX_BYTES) return void toast.error("File lớn quá (tối đa 4 MB). Thử tách nhỏ hoặc nén PDF lại nhé.")
     setFile(f)
+    setChapter(null)
   }
 
   async function run() {
-    if (!file) return
+    if (!file && !chapter) return
     setLoading(true)
     try {
       const body = new FormData()
-      body.set("file", file)
+      if (chapter) body.set("chapter", chapter.id)
+      else if (file) body.set("file", file)
       body.set("language", lang)
       body.set("count", count)
       const res = await fetch("/api/extract", { method: "POST", body })
@@ -60,7 +75,12 @@ export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: 
         )
         return
       }
-      onExtracted({ fileName: file.name, topic: json.topic ?? "", items, skipped: json.skipped ?? 0 })
+      onExtracted({
+        fileName: chapter ? `${chapter.documentTitle} · ${chapter.title}` : file!.name,
+        topic: json.topic ?? "",
+        items,
+        skipped: json.skipped ?? 0,
+      })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Không lọc được từ khoá.")
     } finally {
@@ -74,7 +94,7 @@ export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: 
         <div className="bg-brand-gradient flex size-14 items-center justify-center rounded-2xl text-white shadow-lg shadow-violet-500/30">
           <Sparkles className="size-6 animate-pulse" />
         </div>
-        <AnimatedShinyText className="mt-4 text-base font-semibold">AI đang đọc “{file?.name}”…</AnimatedShinyText>
+        <AnimatedShinyText className="mt-4 text-base font-semibold">AI đang đọc “{sourceName}”…</AnimatedShinyText>
         <p className="text-muted-foreground mt-1 text-sm">Lọc {count} từ khoá quan trọng nhất, thường mất 10–40 giây.</p>
       </div>
     )
@@ -108,7 +128,15 @@ export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: 
             e.target.value = ""
           }}
         />
-        {file ? (
+        {chapter ? (
+          <>
+            <span className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-2xl">
+              <GraduationCap className="size-6" />
+            </span>
+            <p className="max-w-full font-medium">{chapter.title}</p>
+            <p className="text-muted-foreground text-xs">Chương trong “{chapter.documentTitle}” · bấm để chọn file khác</p>
+          </>
+        ) : file ? (
           <>
             <span className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-2xl">
               <FileText className="size-6" />
@@ -142,16 +170,23 @@ export function FileExtractor({ lang, onExtracted }: { lang: Lang; onExtracted: 
           </ToggleGroup>
           <span className="text-muted-foreground">từ khoá</span>
         </div>
-        {file && (
-          <Button variant="ghost" size="sm" onClick={() => setFile(null)}>
-            <X /> Bỏ file
+        {(file || chapter) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setFile(null)
+              setChapter(null)
+            }}
+          >
+            <X /> {chapter ? "Bỏ chương" : "Bỏ file"}
           </Button>
         )}
       </div>
 
       <ShimmerButton
         onClick={run}
-        disabled={!file}
+        disabled={!file && !chapter}
         className="h-12 w-full text-base font-semibold disabled:opacity-50"
         background="linear-gradient(120deg, oklch(0.54 0.22 287), oklch(0.6 0.24 330))"
       >

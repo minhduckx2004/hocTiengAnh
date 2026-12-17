@@ -22,7 +22,7 @@ import { useRouter } from "next/navigation"
 import { useMemo, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 
-import { FileExtractor, type Extraction } from "@/components/add/file-extractor"
+import { FileExtractor, type ChapterSource, type Extraction } from "@/components/add/file-extractor"
 import { FolderDialog } from "@/components/folders/folder-dialog"
 import { AnimatedShinyText } from "@/components/ui/animated-shiny-text"
 import { Badge } from "@/components/ui/badge"
@@ -115,11 +115,14 @@ export function Importer({
   defaultFolderId,
   lang = "en",
   defaultMode = "paste",
+  chapter = null,
 }: {
   folders: Folder[]
   defaultFolderId: string | null
   lang?: Lang
   defaultMode?: "paste" | "file"
+  /** Lọc từ khoá từ một chương của Giáo viên AI */
+  chapter?: ChapterSource | null
 }) {
   const router = useRouter()
   const [stage, setStage] = useState<"input" | "processing" | "review">("input")
@@ -298,7 +301,7 @@ export function Importer({
             </Tabs>
             <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
               {mode === "file" ? (
-                <FileExtractor lang={lang} onExtracted={onExtracted} />
+                <FileExtractor lang={lang} onExtracted={onExtracted} chapter={chapter} />
               ) : (
                 <div className="bg-card rounded-3xl border p-2 shadow-sm">
                   {source && (

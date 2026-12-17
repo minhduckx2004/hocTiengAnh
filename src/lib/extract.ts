@@ -104,14 +104,23 @@ function textBlock(raw: string): Anthropic.ContentBlockParam[] {
 
 /** Lọc ra khoảng `count` từ khoá quan trọng nhất trong file. */
 export async function extractKeywords(file: File, language: Lang, count: number): Promise<Extracted> {
-  const blocks = await toContentBlocks(file)
+  return extractKeywordsFrom(await toContentBlocks(file), file.name, language, count)
+}
+
+/** Như trên, nhưng với nội dung đã có sẵn (ví dụ một chương của Giáo viên AI). */
+export async function extractKeywordsFrom(
+  blocks: Anthropic.ContentBlockParam[],
+  name: string,
+  language: Lang,
+  count: number
+): Promise<Extracted> {
   // Xin dư một chút vì sẽ bỏ những từ người dùng đã có trong sổ
   const ask = Math.min(Math.ceil(count * 1.5) + 5, 90)
   return parseWithClaude({
     system: language === "zh" ? SYSTEM_ZH : SYSTEM_EN,
     content: [
       ...blocks,
-      { type: "text", text: `File name: ${file.name.slice(0, 120)}\nPick the ${ask} most important keywords from this document.` },
+      { type: "text", text: `File name: ${name.slice(0, 120)}\nPick the ${ask} most important keywords from this document.` },
     ],
     schema: ExtractSchema,
     maxTokens: 12000,

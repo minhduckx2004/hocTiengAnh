@@ -84,26 +84,27 @@ export async function parseWithClaude<S extends z.ZodType>({
     }
     return response.parsed_output as z.infer<S>
   } catch (error) {
-    if (error instanceof EnrichError) throw error
-    if (error instanceof Anthropic.AuthenticationError) {
-      throw new EnrichError("API key của Claude không hợp lệ.", 500)
-    }
-    if (error instanceof Anthropic.PermissionDeniedError) {
-      throw new EnrichError("API key không có quyền dùng model này.", 500)
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      throw new EnrichError("AI đang quá tải hoặc hết hạn mức, thử lại sau ít phút.", 429)
-    }
-    if (error instanceof Anthropic.BadRequestError) {
-      // Thường do hết credit, file hỏng hoặc request sai — ghi log để chủ web kiểm tra
-      console.error(`[${tag}] bad request:`, error.message)
-      throw new EnrichError("Yêu cầu tới AI bị từ chối (file không đọc được hoặc tài khoản hết credit).", 502)
-    }
-    if (error instanceof Anthropic.APIError) {
-      console.error(`[${tag}] API error`, error.status, error.message)
-      throw new EnrichError("Không gọi được AI, thử lại sau.", 502)
-    }
-    console.error(`[${tag}] unexpected`, error)
-    throw new EnrichError("Có lỗi khi gọi AI, thử lại sau.", 500)
+    throw claudeError(error, tag)
   }
+}
+
+/** Đổi lỗi khi gọi Claude sang EnrichError có thông báo tiếng Việt (ghi log chi tiết cho chủ web). */
+export function claudeError(error: unknown, tag: string): EnrichError {
+  if (error instanceof EnrichError) return error
+  if (error instanceof Anthropic.AuthenticationError) return new EnrichError("API key của Claude không hợp lệ.", 500)
+  if (error instanceof Anthropic.PermissionDeniedError) return new EnrichError("API key không có quyền dùng model này.", 500)
+  if (error instanceof Anthropic.RateLimitError) {
+    return new EnrichError("AI đang quá tải hoặc hết hạn mức, thử lại sau ít phút.", 429)
+  }
+  if (error instanceof Anthropic.BadRequestError) {
+    // Thường do hết credit, file hỏng hoặc request sai
+    console.error(`[${tag}] bad request:`, error.message)
+    return new EnrichError("Yêu cầu tới AI bị từ chối (file không đọc được hoặc tài khoản hết credit).", 502)
+  }
+  if (error instanceof Anthropic.APIError) {
+    console.error(`[${tag}] API error`, error.status, error.message)
+    return new EnrichError("Không gọi được AI, thử lại sau.", 502)
+  }
+  console.error(`[${tag}] unexpected`, error)
+  return new EnrichError("Có lỗi khi gọi AI, thử lại sau.", 500)
 }

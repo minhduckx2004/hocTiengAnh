@@ -17,7 +17,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { addDeck } from "@/lib/actions/decks"
 
-const STEPS = [20, 50, 100]
+const STEPS = [20, 50, 100, 200]
 
 export function AddDeckButton({ slug, missing, total }: { slug: string; missing: number; total: number }) {
   const router = useRouter()

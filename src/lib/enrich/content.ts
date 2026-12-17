@@ -1,3 +1,4 @@
+import { officialHsk } from "@/lib/hsk"
 import type { Lang, WordContent } from "@/lib/types"
 
 import type { AiEntry, ZhEntry } from "./schema"
@@ -7,7 +8,9 @@ export const NO_ZH = { pinyin: "", han_viet: "", traditional: "", measure_word: 
 
 /** Dữ liệu cache cũ (trước khi có tiếng Trung) chưa có các trường mới. */
 export function fromCache(data: WordContent, language: Lang): WordContent {
-  return { ...NO_ZH, ...data, language }
+  const content = { ...NO_ZH, ...data, language }
+  // Cấp HSK luôn lấy theo danh sách chính thức
+  return language === "zh" ? { ...content, hsk: officialHsk(content.term) } : content
 }
 
 export function toContent(entry: AiEntry, audio: { uk: string | null; us: string | null }): WordContent {
@@ -44,7 +47,7 @@ export function toContentZh(entry: ZhEntry): WordContent {
     han_viet: entry.han_viet.trim().toLowerCase(),
     traditional: entry.traditional.trim() === term ? "" : entry.traditional.trim(),
     measure_word: entry.measure_word.trim(),
-    hsk: entry.hsk === "unknown" ? null : entry.hsk,
+    hsk: officialHsk(term),
     ipa_uk: "",
     ipa_us: "",
     audio_uk: null,
